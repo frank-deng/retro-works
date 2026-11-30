@@ -65,15 +65,16 @@ Windows 3.2多媒体版推荐安装以下软件：
 * LView Pro 1.B
 * Microsoft Tetris for Windows 2.00
 * 五笔字形输入法（绿色安装方案见“五笔字形输入法安装说明”）
-* WPS 97（只安装WPS 97本体和“中文校对”、“帮助文件”，不安装其它附加组件和字体）
+* WPS 97
+* Microsoft Excel 5.0
 * 微软乐器大百科
 * 震撼——古典音乐鉴赏
-* Microsoft Excel 5.0（除本体外，“联机帮助和教程”中只安装“Microsoft Excel帮助”，加载宏中只安装“自动保存”）
 
 Windows 3.2网络版推荐安装以下软件：
 
 * 五笔字形输入法（绿色安装方案见“五笔字形输入法安装说明”）
-* WPS 97（只安装WPS 97本体、“帮助文件”，不安装其它附加组件和字体）
+* WPS 97
+* Microsoft Excel 5.0
 * Trumpet Winsock
 * Internet Explorer 3.0（仅安装浏览器）
 * Tera Term/SimpTerm/Mocha Telnet/EWAN（通过Telnet连接远端站点）
@@ -133,6 +134,8 @@ Linux主机端DNSmasq可使用以下配置：
 ### 补充说明
 
 * 制作模拟器使用的BIN+CUE格式的音乐CD镜像可使用`shntool`的`cue`和`join`功能。
+* WPS 97只安装WPS 97本体、“帮助文件”，不安装其它附加组件和字体
+* Microsoft Excel 5.0除本体外，“联机帮助和教程”中只安装“Microsoft Excel帮助”，加载宏中只安装“自动保存”
 * `retro-servers`目录中包含多个自制服务，用于和Windows 3.2中的Internet Explorer 3.0、FoxMail、WS\_FTP、Telnet客户端等软件对接。
 * `retro-servers`中的自制服务，使用1024以下端口前需要执行`sudo setcap 'cap_net_bind_service=+ep' /usr/bin/python3`开启相关权限；`/usr/bin/python3`必要时需顺着软链接找到真正的可执行文件本身。
 * Programmer's File Editor在Windows 3.2上无法输入中文，故不予安装。
