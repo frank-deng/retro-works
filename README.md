@@ -6,8 +6,6 @@ Retro Programming Works 怀旧编程作品
 
 “旧瓶装新酒”——一台想跟上时代，不想做孤岛的古董电脑。
 
-<!--尽可能发挥Windows 3.2的潜力-->
-
 ### 配置
 
 * 486 DX2-66MHz CPU
@@ -24,9 +22,7 @@ Retro Programming Works 怀旧编程作品
 
 * BASIC编程（仅限`QB486`目录中的BASIC程序）
 * 文字处理（WPS 97）
-* 图片浏览
 * 听CD、MIDI
-* 多媒体光盘浏览
 * DOS Mario等小游戏
 * 上网看新闻
 * 收发邮件
@@ -51,9 +47,6 @@ Windows 3.2安装以下软件：
 
 * 五笔字形输入法（绿色安装方案见“五笔字形输入法安装说明”）
 * WPS 97
-* ACDSee
-* 微软乐器大百科
-* 震撼——古典音乐鉴赏
 * Trumpet Winsock
 * Internet Explorer 3.0（仅安装浏览器）<!--实时最新信息入口-->
 
