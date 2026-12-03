@@ -18,30 +18,18 @@ Retro Programming Works 怀旧编程作品
 * CD-ROM
 * Sound Blaster 16
 * Mouse
-* NE2000（2002年添加）
+* NE2000
 
 ### 主要用途
 
-多媒体版（2002年前）：
-
 * BASIC编程（仅限`QB486`目录中的BASIC程序）
 * 文字处理（WPS 97）
-* 电子表格（Excel 5.0）
-* 英汉辞典（金山词霸听发音，UCDICT随时查）
 * 图片浏览
 * 听CD、MIDI
 * 多媒体光盘浏览
 * DOS Mario等小游戏
-
-网络版（2002年后）：
-
-* 文字处理（WPS 97）
-* 图片浏览
-* DOS Mario等小游戏
 * 上网看新闻
 * 收发邮件
-* FTP上传下载文件
-* Telnet连接
 
 ### 安装说明
 
@@ -54,32 +42,20 @@ Windows 3.2安装时：
   - 记录器及其帮助
   - 录音机及其帮助
   - 造字程序及其帮助
+  - Windows教程
+  - 所有游戏
 * Sound Blaster 16驱动推荐安装精简版的，不带播放器和其它工具。
 * 如需播放音乐CD，则需安装`[MCI] CD Audio`驱动。
 
-Windows 3.2多媒体版推荐安装以下软件：
+Windows 3.2安装以下软件：
 
-* UCDICT（希望辞海，UCDOS和Windowa 3.x环境下均可用）
-* 金山词霸1.0
-* ACDSee
-* LView Pro 1.B
-* Microsoft Tetris for Windows 2.00
 * 五笔字形输入法（绿色安装方案见“五笔字形输入法安装说明”）
 * WPS 97
-* Microsoft Excel 5.0
+* ACDSee
 * 微软乐器大百科
 * 震撼——古典音乐鉴赏
-
-Windows 3.2网络版推荐安装以下软件：
-
-* 五笔字形输入法（绿色安装方案见“五笔字形输入法安装说明”）
-* WPS 97
-* Microsoft Excel 5.0
 * Trumpet Winsock
-* Internet Explorer 3.0（仅安装浏览器）
-* Tera Term/SimpTerm/Mocha Telnet/EWAN（通过Telnet连接远端站点）
-* WS FTP16LE（FTP客户端）
-* FoxMail（邮件客户端）
+* Internet Explorer 3.0（仅安装浏览器）<!--实时最新信息入口-->
 
 #### 五笔字形输入法安装说明
 
@@ -135,7 +111,6 @@ Linux主机端DNSmasq可使用以下配置：
 
 * 制作模拟器使用的BIN+CUE格式的音乐CD镜像可使用`shntool`的`cue`和`join`功能。
 * WPS 97只安装WPS 97本体、“帮助文件”，不安装其它附加组件和字体
-* Microsoft Excel 5.0除本体外，“联机帮助和教程”中只安装“Microsoft Excel帮助”，加载宏中只安装“自动保存”
 * `retro-servers`目录中包含多个自制服务，用于和Windows 3.2中的Internet Explorer 3.0、FoxMail、WS\_FTP、Telnet客户端等软件对接。
 * `retro-servers`中的自制服务，使用1024以下端口前需要执行`sudo setcap 'cap_net_bind_service=+ep' /usr/bin/python3`开启相关权限；`/usr/bin/python3`必要时需顺着软链接找到真正的可执行文件本身。
 * Programmer's File Editor在Windows 3.2上无法输入中文，故不予安装。
@@ -265,6 +240,7 @@ Linux主机端DNSmasq可使用以下配置：
 ### 主要用途
 
 * WPS打字
+* 英汉辞典
 * CCED制表、计算
 * BASIC编程
 * 汇编语言编程
