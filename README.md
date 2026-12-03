@@ -24,12 +24,12 @@ Retro Programming Works 怀旧编程作品
 * 文字处理（WPS 97）
 * 听CD、MIDI
 * DOS Mario等小游戏
-* 上网看新闻
+* 上网看新闻（IE3使用）
 * 收发邮件
 
 ### 安装说明
 
-DOS下安装*DOS Mario*、TASM（限多媒体版）。
+DOS下安装*DOS Mario*。
 
 Windows 3.2安装时：
 
@@ -46,9 +46,9 @@ Windows 3.2安装时：
 Windows 3.2安装以下软件：
 
 * 五笔字形输入法（绿色安装方案见“五笔字形输入法安装说明”）
-* WPS 97
+* WPS 97（只安装WPS 97本体、“帮助文件”，不安装其它附加组件和字体）
 * Trumpet Winsock
-* Internet Explorer 3.0（仅安装浏览器）<!--实时最新信息入口-->
+* Internet Explorer 3.0（仅安装浏览器）<!--实时最新信息/时事入口-->
 
 #### 五笔字形输入法安装说明
 
@@ -103,7 +103,6 @@ Linux主机端DNSmasq可使用以下配置：
 ### 补充说明
 
 * 制作模拟器使用的BIN+CUE格式的音乐CD镜像可使用`shntool`的`cue`和`join`功能。
-* WPS 97只安装WPS 97本体、“帮助文件”，不安装其它附加组件和字体
 * `retro-servers`目录中包含多个自制服务，用于和Windows 3.2中的Internet Explorer 3.0、FoxMail、WS\_FTP、Telnet客户端等软件对接。
 * `retro-servers`中的自制服务，使用1024以下端口前需要执行`sudo setcap 'cap_net_bind_service=+ep' /usr/bin/python3`开启相关权限；`/usr/bin/python3`必要时需顺着软链接找到真正的可执行文件本身。
 * Programmer's File Editor在Windows 3.2上无法输入中文，故不予安装。
@@ -219,7 +218,7 @@ Linux主机端DNSmasq可使用以下配置：
 
 国内90年代一台典型的386机。
 
-<!--除非绝对必要，不再新加任何软件，改动任何文件-->
+<!--当年高频使用，现在低频使用，该机能承载的单机软件/程序，优先部署该机-->
 
 ### 配置
 
@@ -233,11 +232,10 @@ Linux主机端DNSmasq可使用以下配置：
 ### 主要用途
 
 * WPS打字
-* 英汉辞典
 * CCED制表、计算
 * BASIC编程
 * 汇编语言编程
-* 英汉字典
+* 英汉辞典
 * 图片浏览
 * 俄罗斯方块、2048、贪吃蛇等小游戏
 
