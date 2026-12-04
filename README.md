@@ -234,7 +234,6 @@ Linux主机端DNSmasq可使用以下配置：
 * WPS打字
 * CCED制表、计算
 * BASIC编程
-* 汇编语言编程
 * 英汉辞典
 * 图片浏览
 * 俄罗斯方块、2048、贪吃蛇等小游戏
@@ -248,7 +247,6 @@ Linux主机端DNSmasq可使用以下配置：
 * CCED 5.0（简单数值计算、表格处理）
 * SEA/PictView（看图软件）
 * DAZZLE.EXE（DOS下的屏幕保护程序）
-* TASM+TLINK（汇编器+连接器）
 * Microsoft Scenes中的所有JPG图片
 
 本机部署`BASIC`、`QB/DOC`、`QB`目录中所有文件。
