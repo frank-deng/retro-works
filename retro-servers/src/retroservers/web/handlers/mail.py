@@ -6,6 +6,7 @@ from aiohttp.web import Request
 from aiohttp.web import Response
 from aiohttp_jinja2 import template
 from aiohttp.web import HTTPFound
+from aiohttp.web import HTTPForbidden
 from urllib.parse import parse_qs
 from ..webserver import WebServer
 
@@ -58,6 +59,8 @@ async def mail_detail(req:Request):
     email_id=req.url.query.get('email_id')
     action=req.url.query.get('action')
     email_list=await req.app['MailCenter'].mail_detail(req.uid,email_id)
+    if not email_list:
+        raise HTTPForbidden()
     await req.app['MailCenter'].mark_read(req.uid,email_id)
     email_top=email_list[0]
     folder=None
@@ -85,6 +88,8 @@ async def mail_editor(req:Request):
     email_list=None
     if email_id:
         email_list=await req.app['MailCenter'].mail_detail(req.uid,email_id)
+        if not email_list:
+            raise HTTPForbidden()
         email_top=email_list[0]
         subject=re.sub(r'^(Re|Fwd):\s*','',email_top['subject'],0,re.IGNORECASE)
         if action=='forward':

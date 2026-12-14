@@ -64,7 +64,7 @@ class MailUserRobotAI(MailUserRobot):
 
     async def _get_user_type(self,uid):
         res='user'
-        if self._MailCenter.is_robot(uid):
+        if await self._MailCenter.is_robot(uid):
             res='assistant'
         return res
 

@@ -77,6 +77,7 @@ async def login_loop(reader,writer,*,on_session,
                      login_retry=None,login_timeout=None,conn_counter=None):
     if conn_counter is not None and not conn_counter.try_acquire():
         writer.close()
+        await writer.wait_closed()
         return
     try:
         login_failed=0

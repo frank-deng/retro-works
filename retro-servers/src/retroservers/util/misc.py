@@ -49,7 +49,7 @@ class ServerGroup(Logger):
     async def __aexit__(self,exc_type,exc_val,exc_tb):
         await asyncio.gather(
                 *[self._instance_aexit(s,exc_type,exc_val,exc_tb) \
-                for s in self._instances])
+                for s in self._instances],return_exceptions=True)
 
     async def _instance_aexit(self,instance,exc_type,exc_val,exc_tb):
         try:

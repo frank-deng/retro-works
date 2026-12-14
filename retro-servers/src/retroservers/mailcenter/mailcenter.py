@@ -243,7 +243,7 @@ CREATE TABLE IF NOT EXISTS recipient (
 
     async def mail_detail(self,uid,email_id):
         async with self._pool.connection() as conn:
-            if not self._check_permission(conn,uid,email_id):
+            if not await self._check_permission(conn,uid,email_id):
                 return None
             cursor=await conn.execute('SELECT * FROM email WHERE id=? OR id IN\
                 (SELECT email_id_rel FROM email_rel WHERE email_id=?)\

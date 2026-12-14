@@ -60,12 +60,17 @@ class SSHHandler(Logger):
                 for task in self._tasks:
                     if not task.done():
                         task.cancel()
-                await asyncio.gather(*self._tasks)
+                await asyncio.gather(*self._tasks,return_exceptions=True)
+        except Exception as e:
+            self.logger.error(e,exc_info=True)
+        finally:
             if self._conn is not None:
-                self._conn.close()
-                await self._conn.wait_closed()
-        except Exception:
-            raise
+                conn,self._conn=self._conn,None
+                try:
+                    conn.close()
+                    await conn.wait_closed()
+                except Exception as e:
+                    self.logger.error(e,exc_info=True)
 
     def _ssh_read(self,data,_):
         try:

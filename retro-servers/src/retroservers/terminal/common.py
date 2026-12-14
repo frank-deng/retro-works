@@ -47,6 +47,13 @@ class TelnetServer(Logger):
                              conn_counter=self._conn_counter)
         except Exception as e:
             self.logger.error(e,exc_info=True)
+        finally:
+            # telnetlib3 启动 shell 后不会替我们关闭连接，在此收尾
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except Exception as e:
+                self.logger.debug(e,exc_info=True)
 
     async def on_session(self,reader,writer,username,password):
         return False

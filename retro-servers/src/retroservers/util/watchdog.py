@@ -3,7 +3,7 @@ import time
 import os
 import platform
 import ctypes
-import signal   
+import signal
 import functools
 from threading import Thread
 from . import Logger
@@ -34,10 +34,13 @@ class WatchdogHandler(Thread,Logger):
         return self
 
     async def __aexit__(self,exc_type,exc_val,exc_tb):
-        self.__task.cancel()
-        await self.__task
-        self.__running=False
-        self.join()
+        try:
+            if self.__task is not None:
+                self.__task.cancel()
+                await asyncio.gather(self.__task,return_exceptions=True)
+        finally:
+            self.__running=False
+            self.join()
 
     async def __feed_task(self):
         try:

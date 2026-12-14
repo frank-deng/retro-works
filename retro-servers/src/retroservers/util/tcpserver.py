@@ -33,11 +33,13 @@ class WriterWrapper(Logger):
 
 class TCPServer(Logger):
     __server=None
+    CLOSE_TIMEOUT=5
     def __init__(self,port,*,host='0.0.0.0',max_conn=None):
         self.__port=port
         self.__host=host
         self.__max_conn=max_conn
         self.__conn=set()
+        self.__tasks=set()
         self.__lock=asyncio.Lock()
         self.__wait_close=asyncio.Event()
 
@@ -51,19 +53,34 @@ class TCPServer(Logger):
         return self
 
     async def __aexit__(self,exc_type,exc_val,exc_tb):
-        self.__server.close()
-        wait_tasks=[self.__server.wait_closed()]
+        if self.__server is not None:
+            self.__server.close()
+        # 锁内只取快照，关闭动作在锁外执行，避免与 __close_conn 抢锁
         async with self.__lock:
             self.__max_conn=0
-            for conn in self.__conn:
-                conn.close()
-                wait_tasks.append(conn.wait_closed())
-        await asyncio.gather(*wait_tasks)
+            conns=list(self.__conn)
+            tasks=[task for task in self.__tasks \
+                if task is not asyncio.current_task()]
+        wait_tasks=[]
+        if self.__server is not None:
+            wait_tasks.append(self.__server.wait_closed())
+        for conn in conns:
+            conn.close()
+            wait_tasks.append(conn.wait_closed())
+        await asyncio.gather(*wait_tasks,return_exceptions=True)
+        # 给 handler 一个宽限期走完收尾逻辑（如 POP3 的 DELE 落库），
+        # 仍未结束的才取消
+        if tasks:
+            _,pending=await asyncio.wait(tasks,timeout=self.CLOSE_TIMEOUT)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*tasks,return_exceptions=True)
 
     async def __close_conn(self,writer):
         try:
             writer.close()
-            await writer.wait_closed()
+            await asyncio.wait_for(writer.wait_closed(),
+                                   timeout=self.CLOSE_TIMEOUT)
         except (ConnectionResetError,BrokenPipeError):
             pass
         except asyncio.TimeoutError:
@@ -74,8 +91,11 @@ class TCPServer(Logger):
         finally:
             async with self.__lock:
                 self.__conn.discard(writer)
-    
+                self.__tasks.discard(asyncio.current_task())
+
     async def __handler(self,reader,writer):
+        async with self.__lock:
+            self.__tasks.add(asyncio.current_task())
         try:
             async with self.__lock:
                 if self.__max_conn is None or len(self.__conn)<self.__max_conn:

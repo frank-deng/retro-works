@@ -101,7 +101,7 @@ class ProcessHandler(Logger):
                 for task in self._tasks:
                     if not task.done():
                         task.cancel()
-                await asyncio.gather(*self._tasks)
+                await asyncio.gather(*self._tasks,return_exceptions=True)
         except Exception as e:
             self.logger.error(e,exc_info=True)
         finally:

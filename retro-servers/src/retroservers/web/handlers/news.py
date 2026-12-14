@@ -105,7 +105,9 @@ async def news_image_handler(req:Request):
             if response.status==200:
                 image_data=await response.read()
             else:
-                logger.error(response.text())
+                body=(await response.read()).decode('utf-8','replace')[:300]
+                logger.error(f'Failed to fetch image {image_url}: '
+                             f'HTTP {response.status} {body}')
     if image_data is None:
         raise aiohttp.web.HTTPNotFound()
     image_max_size=tuple(config['web'].get('image_max_size',[360,960]))

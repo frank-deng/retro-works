@@ -196,12 +196,18 @@ class SFTPUserManager(aioftp.AbstractUserManager):
     async def notify_logout(self,user):
         if user is None:
             return
-        try:
-            if hasattr(user,'sftp_client'):
-                await user.sftp_client.close()
-        finally:
-            if hasattr(user,'sftp_conn'):
-                await user.sftp_conn.close()
+        if hasattr(user,'sftp_client'):
+            try:
+                user.sftp_client.exit()
+                await user.sftp_client.wait_closed()
+            except Exception as e:
+                self.logger.error(e,exc_info=True)
+        if hasattr(user,'sftp_conn'):
+            try:
+                user.sftp_conn.close()
+                await user.sftp_conn.wait_closed()
+            except Exception as e:
+                self.logger.error(e,exc_info=True)
 
 
 class FTP2SFTPBridgeServerInstance(aioftp.Server):
