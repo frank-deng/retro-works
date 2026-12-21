@@ -166,7 +166,7 @@ int PppLcp::DoAckCi(const uint8_t* inp, int len)
 	int elen = 0;
 	EncodeOptions(expected, &elen);
 	if (elen != len || memcmp(expected, inp, (size_t)len) != 0) {
-		LOG_MSG("PPP: LCP ConfAck does not match our Configure-Request");
+		LOG_MSG("LCP ConfAck does not match our Configure-Request");
 		return -1;
 	}
 	/* The peer acknowledged our authentication option: this decides which
@@ -178,7 +178,7 @@ int PppLcp::DoAckCi(const uint8_t* inp, int len)
 		peer_auth_proto = 0;
 		peer_auth_alg = 0;
 	}
-	LOG_MSG("PPP: LCP options acknowledged (MRU %d, %s)", mru,
+	LOG_MSG("LCP options acknowledged (MRU %d, %s)", mru,
 	        neg_auth ? (auth_proto == PPP_PROTO_CHAP ? "CHAP-MD5" : "PAP") : "no auth");
 	return 0;
 }
@@ -279,11 +279,11 @@ int PppLcp::DoRejCi(const uint8_t* inp, int len)
 		case LCP_CI_AUTHTYPE:
 			if (neg_auth) {
 				if (auth_proto == PPP_PROTO_CHAP && allow_pap) {
-					LOG_MSG("PPP: peer rejected CHAP-MD5, falling back to PAP");
+					LOG_MSG("peer rejected CHAP-MD5, falling back to PAP");
 					auth_proto = PPP_PROTO_PAP;
 					auth_alg = 0;
 				} else {
-					LOG_MSG("PPP: peer rejected our authentication option");
+					LOG_MSG("peer rejected our authentication option");
 					neg_auth = false;
 					auth_negotiation_failed = true;
 				}
@@ -455,7 +455,7 @@ void PppLcp::Input(const uint8_t* data, int len)
 				/* Some peers echo the request's magic number back instead
 				 * of using their own; only log this, the reply still proves
 				 * the peer is alive. */
-				LOG_MSG("PPP: LCP Echo-Reply contains our own magic number");
+				LOG_MSG("LCP Echo-Reply contains our own magic number");
 			}
 			echo_unanswered = 0;
 		}
@@ -465,7 +465,7 @@ void PppLcp::Input(const uint8_t* data, int len)
 		int plen = len - PPP_CP_HEADERLEN;
 		if (plen >= 2) {
 			uint16_t rej_proto = ppp_get16(data + PPP_CP_HEADERLEN);
-			LOG_MSG("PPP: peer rejected protocol 0x%04x", rej_proto);
+			LOG_MSG("peer rejected protocol 0x%04x", rej_proto);
 		}
 		return;
 	}
@@ -500,7 +500,7 @@ void PppLcp::EchoTick(uint32_t ms)
 		echo_unanswered++;
 		if (echo_unanswered > echo_failure_limit) {
 			echo_failed = true;
-			LOG_MSG("PPP: LCP echo keepalive lost %d times, closing link", echo_unanswered);
+			LOG_MSG("LCP echo keepalive lost %d times, closing link", echo_unanswered);
 			if (server) server->OnEchoFailure();
 		}
 	} else {

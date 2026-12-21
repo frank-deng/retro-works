@@ -51,7 +51,13 @@ Command line options (see `./pppispd --help` and `pppisp.conf.example`):
 
 - `-c/--config <file>`: read configuration file
 - `--user user:pass` (repeatable), `--auth chap,pap`, `--no-auth`
-- `--name`, `--echo-interval`, `--echo-failure`, `--log`, `--selftest`
+- `--name`, `--echo-interval`, `--echo-failure`, `--log`, `--log-file <path>`, `--selftest`
+
+Log messages (`PPP: ...`) go to stderr by default; `log_file` in the config
+file (or `--log-file <path>`) appends them to a file instead. The file is
+opened in append mode and created if missing. `-q/--quiet` suppresses the
+log messages written to stderr; a log file (if configured) still receives
+everything.
 - `--tcp-port-remaps`, `--udp-port-remaps`: rewrite the destination port of
   TCP/UDP connections the guest opens:
   `[destination[/prefix]:]guest_port:mapped_port`, space separated,

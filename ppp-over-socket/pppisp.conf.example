@@ -25,6 +25,8 @@ echo_failure = 4
 
 # Verbose per-packet logging
 log = false
+# Append log messages to this file; empty/unset logs to stderr
+# log_file = /tmp/pppisp.log
 
 # Virtual network offered to the PPP peer (slirp defaults shown)
 network = 10.0.2.0

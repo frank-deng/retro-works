@@ -306,8 +306,8 @@ void PppAuth::PapInput(const uint8_t* data, int len)
 	if (mlen) memcpy(msgpkt + 1, msg.data(), mlen);
 	SendCp(PPP_PROTO_PAP, ok ? PAP_AUTHACK : PAP_AUTHNAK, id, msgpkt, 1 + mlen);
 
-	if (ok) LOG_MSG("PPP: PAP authentication succeeded for user '%s'", suser.c_str());
-	else LOG_MSG("PPP: PAP authentication failed for user '%s'", suser.c_str());
+	if (ok) LOG_MSG("PAP authentication succeeded for user '%s'", suser.c_str());
+	else LOG_MSG("PAP authentication failed for user '%s'", suser.c_str());
 	ReportResult(ok);
 }
 
@@ -410,10 +410,10 @@ void PppAuth::ChapInput(const uint8_t* data, int len)
 	chap_timeout_ms = 0;
 
 	if (ok) {
-		LOG_MSG("PPP: CHAP authentication succeeded for user '%s'", peer_name.c_str());
+		LOG_MSG("CHAP authentication succeeded for user '%s'", peer_name.c_str());
 		SendCp(PPP_PROTO_CHAP, CHAP_SUCCESS, id, NULL, 0);
 	} else {
-		LOG_MSG("PPP: CHAP authentication failed for user '%s'", peer_name.c_str());
+		LOG_MSG("CHAP authentication failed for user '%s'", peer_name.c_str());
 		const char msg[] = "Authentication failed";
 		SendCp(PPP_PROTO_CHAP, CHAP_FAILURE, id, (const uint8_t*)msg, sizeof(msg) - 1);
 	}
@@ -427,7 +427,7 @@ void PppAuth::Tick(uint32_t ms)
 	if (ms >= chap_timeout_ms) {
 		chap_timeout_ms = 0;
 		if (chap_retries <= 0) {
-			LOG_MSG("PPP: CHAP peer did not respond, failing authentication");
+			LOG_MSG("CHAP peer did not respond, failing authentication");
 			chap_active = false;
 			chap_has_result = true;
 			chap_result_id = chap_id;

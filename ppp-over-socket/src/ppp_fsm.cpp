@@ -8,7 +8,7 @@
 #include "ppp_fsm.h"
 #include "ppp_log.h"
 
-#define PPP_LOG(f, ...) do { (void)(f); LOG_MSG("PPP: " __VA_ARGS__); } while (0)
+#define PPP_LOG(f, ...) do { (void)(f); LOG_MSG(__VA_ARGS__); } while (0)
 
 static void fsm_send_confreq(PppFsm* f, bool retransmit);
 static void terminate_layer(PppFsm* f);

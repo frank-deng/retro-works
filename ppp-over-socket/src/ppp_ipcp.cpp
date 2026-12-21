@@ -108,7 +108,7 @@ int PppIpcp::DoAckCi(const uint8_t* inp, int len)
 	int elen = 0;
 	EncodeOptions(expected, &elen);
 	if (elen != len || memcmp(expected, inp, (size_t)len) != 0) {
-		LOG_MSG("PPP: IPCP ConfAck does not match our Configure-Request");
+		LOG_MSG("IPCP ConfAck does not match our Configure-Request");
 		return -1;
 	}
 	peer_addr_acked = true;
@@ -133,7 +133,7 @@ int PppIpcp::DoNakCi(const uint8_t* inp, int len)
 			uint32_t v;
 			memcpy(&v, p + 2, 4);
 			if (v != 0 && v != dns_addr) {
-				LOG_MSG("PPP: peer suggested DNS address, keeping configured one");
+				LOG_MSG("peer suggested DNS address, keeping configured one");
 			}
 		}
 		p += olen;
@@ -254,7 +254,7 @@ void PppIpcp::OnUp(void)
 	char peer_buf[INET_ADDRSTRLEN], dns_buf[INET_ADDRSTRLEN];
 	inet_ntop(AF_INET, &peer_addr, peer_buf, sizeof(peer_buf));
 	inet_ntop(AF_INET, &dns_addr, dns_buf, sizeof(dns_buf));
-	LOG_MSG("PPP: IPCP opened (peer %s, dns %s)", peer_buf, dns_buf);
+	LOG_MSG("IPCP opened (peer %s, dns %s)", peer_buf, dns_buf);
 	if (server) server->OnIpcpUp();
 }
 

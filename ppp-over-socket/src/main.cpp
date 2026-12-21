@@ -41,7 +41,9 @@ struct RuntimeConfig {
 	int socket_mode = 0600;
 	std::string tcp_bind = "127.0.0.1";
 	int tcp_port = 0; /* 0 = disabled */
+	std::string log_file; /* empty = log to stderr */
 	bool verbose = false;
+	bool quiet = false; /* suppress log messages written to stderr */
 };
 
 static volatile sig_atomic_t g_stop = 0;
@@ -142,6 +144,7 @@ static void load_config_file(RuntimeConfig& rc, const std::string& path)
 		else if (k == "echo_interval") rc.ppp.echo_interval_sec = (uint32_t)atoi(v.c_str());
 		else if (k == "echo_failure") rc.ppp.echo_failure = atoi(v.c_str());
 		else if (k == "log") rc.ppp.log = parse_bool(v);
+		else if (k == "log_file") rc.log_file = v;
 		else if (k == "network") rc.ppp.network = v;
 		else if (k == "netmask") rc.ppp.netmask = v;
 		else if (k == "host") rc.ppp.host_addr = v;
@@ -169,9 +172,10 @@ static void usage(const char* prog)
 	       "      --tcp-port-remaps <rules> remap guest TCP destination ports\n"
 	       "      --udp-port-remaps <rules> remap guest UDP destination ports\n"
 	       "      --log                 log PPP packets (implies verbose)\n"
+	       "      --log-file <path>     append log messages to <path> (default stderr)\n"
 	       "      --selftest            run MD5/FCS self test and exit\n"
 	       "  -v, --verbose             verbose logging\n"
-	       "  -q, --quiet               only errors\n"
+	       "  -q, --quiet               suppress log messages on stderr\n"
 	       "  -h, --help                show this help\n", prog);
 }
 
@@ -289,21 +293,28 @@ int main(int argc, char** argv)
 		else if (a == "--tcp-port-remaps" && i + 1 < argc) rc.ppp.tcp_port_remaps = argv[++i];
 		else if (a == "--udp-port-remaps" && i + 1 < argc) rc.ppp.udp_port_remaps = argv[++i];
 		else if (a == "--log") { rc.ppp.log = true; rc.verbose = true; }
+		else if (a == "--log-file" && i + 1 < argc) rc.log_file = argv[++i];
 		else if (a == "--selftest") selftest = true;
-		else if (a == "-v" || a == "--verbose") rc.verbose = true;
-		else if (a == "-q" || a == "--quiet") { rc.verbose = false; }
+		else if (a == "-v" || a == "--verbose") { rc.verbose = true; rc.quiet = false; }
+		else if (a == "-q" || a == "--quiet") { rc.verbose = false; rc.quiet = true; }
 		else if (a == "-h" || a == "--help") { usage(argv[0]); return 0; }
 		else {
 			fprintf(stderr, "pppispd: unknown option '%s' (try --help)\n", a.c_str());
 			return 1;
 		}
 	}
+	ppp_log_quiet_stderr() = rc.quiet ? 1 : 0;
 	if (!config_file.empty()) load_config_file(rc, config_file);
 
 	ppp_log_enabled = 1;
 	if (selftest) {
 		PPP_SelfTest();
 		return 0;
+	}
+
+	if (!rc.log_file.empty() && !ppp_log_set_file(rc.log_file.c_str())) {
+		fprintf(stderr, "pppispd: cannot open log file %s: %s\n", rc.log_file.c_str(), strerror(errno));
+		return 1;
 	}
 
 	if (rc.ppp.require_auth && rc.ppp.users.empty()) {
