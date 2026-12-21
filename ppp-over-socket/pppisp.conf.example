@@ -1,0 +1,43 @@
+# pppispd configuration example (key = value, '#' comments)
+
+# Where to listen. The UNIX socket and the TCP listener are independent and
+# can be enabled at the same time (both will be listened on).
+#   socket       UNIX socket path; default $TMPDIR/pppisp.sock when no config
+#                file is used, empty value disables the UNIX socket
+#   socket_mode  permissions of the UNIX socket, octal (default 0600)
+#   tcp_bind     IPv4 address for the TCP listener (default 127.0.0.1)
+#   tcp_port     TCP port; disabled unless set (useful for emulators that
+#                only support TCP serial connections)
+socket = /tmp/pppisp.sock
+# socket_mode = 0600
+# tcp_bind = 127.0.0.1
+# tcp_port = 5555
+
+# Authentication: chap,pap (CHAP-MD5 first, PAP fallback), pap or chap.
+auth = chap,pap
+require_auth = true
+users = alice:secret bob:pass123
+name = ppp-over-socket
+
+# LCP echo keepalive
+echo_interval = 30
+echo_failure = 4
+
+# Verbose per-packet logging
+log = false
+
+# Virtual network offered to the PPP peer (slirp defaults shown)
+network = 10.0.2.0
+netmask = 255.255.255.0
+host = 10.0.2.2
+dns = 10.0.2.3
+dhcp_start = 10.0.2.15
+mtu = 1500
+
+# Outbound destination port remapping (guest -> outside). Rules are space
+# separated and look like:
+#   [destination[/prefix]:]guest_port:mapped_port
+# Examples: 80:8080 | 8000-8010:9000-9010 | 10.0.2.2:80:8080 | 192.168.0.0/16:80:8080
+# Rules with a longer prefix are tried first, then in the order given.
+# tcp_port_remaps = 80:8080
+# udp_port_remaps = 53:5353
