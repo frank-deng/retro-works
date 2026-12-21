@@ -70,6 +70,45 @@ The PPP peer gets an address from `dhcp_start` (10.0.2.15), gateway
 `host` (10.0.2.2) and DNS `dns` (10.0.2.3); all are configurable and are
 handed out via IPCP. Each accepted connection gets its own libslirp instance.
 
+### DNS server
+
+`dns` is handed to the peer via IPCP and is also passed to libslirp as its
+virtual nameserver (`vnameserver`). The default `10.0.2.3` uses libslirp's
+built-in DNS: queries to `vnameserver:53` are rewritten to the first
+`nameserver` in the host `resolv.conf` (port 53 only). It has no support for
+custom zones/hosts and cannot target a resolver listening on another port.
+
+To serve custom names from a local resolver such as unbound:
+
+1. Run the resolver on a host loopback port, e.g. unbound on
+   `127.0.0.1@8053` (non-root Termux cannot bind port 53).
+2. Set `dns` to the virtual host address (`10.0.2.2`) and remap port 53 of
+   that address to the resolver port, e.g.:
+   ```ini
+   dns = 10.0.2.2
+   udp_port_remaps = 10.0.2.2:1-53:8001-8053
+   tcp_port_remaps = 10.0.2.2:1-1023:8001-9023
+   ```
+3. libslirp treats `vnameserver` specially: only port 53 is allowed (and
+   rewritten to the host resolver), other ports fail with `EPERM`. When
+   `dns` equals `host`, `SlirpBackend::Init()` therefore sets
+   `SlirpConfig.disable_dns = true` (requires `SlirpConfig` version 3,
+   available in libslirp 4.x). Traffic to `10.0.2.2` is then translated to
+   host loopback with the remapped port unchanged.
+4. Clients that set DNS manually (e.g. Trumpet Winsock: `File -> Setup ->
+   Name server`, stored as `dns=` in `TRUMPWSK.INI`) must point to the same
+   address (`10.0.2.2`).
+
+Example unbound local zone:
+
+```
+local-zone: "mysite.com." redirect
+local-data: "mysite.com. 300 IN A 10.0.2.2"
+```
+
+`redirect` answers all subdomains (including `www.mysite.com`); use `static`
+with explicit `local-data` lines for only the listed names.
+
 ## Notes
 
 - The server speaks raw PPP over the socket. If the emulator does not provide

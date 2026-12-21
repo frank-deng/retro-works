@@ -90,7 +90,11 @@ bool SlirpBackend::Init(const std::string& network, const std::string& netmask,
 {
 	if (slirp) return true;
 	bool ok = true;
+#if defined(SLIRP_CONFIG_VERSION_MAX) && SLIRP_CONFIG_VERSION_MAX >= 3
+	config.version = 3;
+#else
 	config.version = 1;
+#endif
 	config.restricted = false;
 	config.disable_host_loopback = false;
 	config.enable_emu = false;
@@ -104,6 +108,18 @@ bool SlirpBackend::Init(const std::string& network, const std::string& netmask,
 	if (!ok) {
 		LOG_MSG("invalid slirp IPv4 configuration");
 		return false;
+	}
+	/* When the DNS address is the virtual host address, the guest reaches
+	 * the host resolver through a port remap (e.g. 10.0.2.2:53 -> 8053).
+	 * libslirp treats vnameserver specially and rejects any port other than
+	 * 53 with EPERM, so turn its built-in DNS handling off in that case. */
+	if (config.vnameserver.s_addr == config.vhost.s_addr) {
+#if defined(SLIRP_CONFIG_VERSION_MAX) && SLIRP_CONFIG_VERSION_MAX >= 3
+		config.disable_dns = true;
+		LOG_MSG("dns equals host address; disabling libslirp built-in DNS");
+#else
+		LOG_MSG("warning: dns equals host address requires libslirp SlirpConfig v3 (disable_dns)");
+#endif
 	}
 	config.if_mtu = (mtu > 0 && mtu <= 1600) ? (size_t)mtu : 1500;
 	config.if_mru = config.if_mtu;

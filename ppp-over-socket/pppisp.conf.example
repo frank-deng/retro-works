@@ -32,6 +32,13 @@ log = false
 network = 10.0.2.0
 netmask = 255.255.255.0
 host = 10.0.2.2
+# DNS handed to the peer via IPCP and used as libslirp's virtual nameserver.
+# 10.0.2.3 (default) uses libslirp's built-in DNS (host resolv.conf, port 53
+# only, no custom zones). To use a local resolver such as unbound on
+# 127.0.0.1:8053, set dns to the host address and remap port 53; pppispd then
+# disables libslirp's built-in DNS automatically:
+#   dns = 10.0.2.2
+#   udp_port_remaps = 10.0.2.2:1-53:8001-8053
 dns = 10.0.2.3
 dhcp_start = 10.0.2.15
 mtu = 1500

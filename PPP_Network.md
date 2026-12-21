@@ -40,7 +40,7 @@ TinyCore Linux配置
 
 	# PPP连接专用转发规则
 	iptables -t nat -A POSTROUTING -s 192.168.7.0/24 -j MASQUERADE
-	
+
 	# 添加其它端口转发规则：80-8080、25-8025、110-8110
 	iptables -t nat -A PREROUTING -d 10.0.2.2 -p tcp --dport 80 -j DNAT --to-destination :8080
 	iptables -t nat -A OUTPUT -d 10.0.2.2 -p tcp --dport 80 -j REDIRECT --to-port 8080
@@ -48,7 +48,7 @@ TinyCore Linux配置
 	iptables -t nat -A OUTPUT -d 10.0.2.2 -p tcp --dport 25 -j REDIRECT --to-port 8025
 	iptables -t nat -A PREROUTING -d 10.0.2.2 -p tcp --dport 110 -j DNAT --to-destination :8110
 	iptables -t nat -A OUTPUT -d 10.0.2.2 -p tcp --dport 110 -j REDIRECT --to-port 8110
-	
+
 	# 保存转发规则
 	iptables-save > /opt/iptables-rules
 
@@ -104,6 +104,8 @@ Windows 3.2版Internet Explorer 3.0中文版需要单独安装，包括浏览器
 Windows 95自带Internet Explorer和PPP拨号器+TCP/IP协议栈。
 
 设置新的PPP连接的电话号码为`12345`，IP和DNS地址设置成自动获取，用户名和密码为`ppp/ppp`或`ppp2/ppp2`。
+
+使用Windows 3.2的Trumpet Winsock客户端时，若服务器端使用本地unbound提供自制域名（如`mysite.com`），需在Trumpet Winsock的`File -> Setup -> Name server`中填入DNS地址`10.0.2.2`（对应`TRUMPWSK.INI`中的`dns=10.0.2.2`），其它设置保持不变。ppp-over-socket下的服务端配置见[ppp-over-socket/README.md](ppp-over-socket/README.md)的DNS server小节。
 
 Windows 95需要检查“使用远程网上的默认网关”选项是否被选中，否则将无法连接目标服务器。
 

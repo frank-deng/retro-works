@@ -100,6 +100,21 @@ Linux主机端DNSmasq可使用以下配置：
 	address=/mysite.com/10.0.2.2
 	address=/www.mysite.com/10.0.2.2
 
+使用`ppp-over-socket`（如Termux/Android环境，非root无法绑定53端口）时，可在主机端运行unbound并监听`127.0.0.1@8053`：
+
+	server:
+	    interface: 127.0.0.1@8053
+	    access-control: 127.0.0.0/8 allow
+	    local-zone: "mysite.com." redirect
+	    local-data: "mysite.com. 300 IN A 10.0.2.2"
+
+	forward-zone:
+	    name: "."
+	    forward-addr: 223.5.5.5
+	    forward-addr: 8.8.8.8
+
+`pppisp.conf`中设置`dns = 10.0.2.2`（既通过IPCP下发给客户端，也作为libslirp的虚拟DNS地址），并保留把`10.0.2.2:53`映射到宿主`8053`的`udp_port_remaps`/`tcp_port_remaps`规则。Trumpet Winsock在`File -> Setup -> Name server`中填`10.0.2.2`（`TRUMPWSK.INI`中为`dns=10.0.2.2`）。详见[ppp-over-socket/README.md](ppp-over-socket/README.md)的DNS server小节。
+
 ### 补充说明
 
 * 制作模拟器使用的BIN+CUE格式的音乐CD镜像可使用`shntool`的`cue`和`join`功能。
