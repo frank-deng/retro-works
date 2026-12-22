@@ -16,7 +16,7 @@ Retro Programming Works 怀旧编程作品
 * CD-ROM
 * Sound Blaster 16
 * Mouse
-* NE2000
+* 56k modem
 
 ### 主要用途
 
@@ -25,7 +25,7 @@ Retro Programming Works 怀旧编程作品
 * 听CD、MIDI
 * DOS Mario等小游戏
 * 上网看新闻（IE3使用）
-* 收发邮件
+* 收发邮件（FoxMail使用）
 
 ### 安装说明
 
@@ -47,8 +47,12 @@ Windows 3.2安装以下软件：
 
 * 五笔字形输入法（绿色安装方案见“五笔字形输入法安装说明”）
 * WPS 97（只安装WPS 97本体、“帮助文件”，不安装其它附加组件和字体）
+* 金山词霸1.0（需要从光盘运行）
 * Trumpet Winsock
 * Internet Explorer 3.0（仅安装浏览器）<!--实时最新信息/时事入口-->
+* FoxMail 1.6
+
+Windows 3.2可实现拨号上网功能，使用Trumpet Winsock或Microsoft Internet Explorer 3自带的拨号器，配合`ppp-over-socket`目录中的PPP ISP服务端实现。
 
 #### 五笔字形输入法安装说明
 
@@ -58,65 +62,6 @@ Windows 3.2安装以下软件：
 * 加载并编译五笔码表文件（`misc/WB.TXT`）
 * 在控制面板中的输入法设置中安装“通用码表输入法”，之后在输入法设置中选择“五笔字形”即可
 
-### NE2000配置
-
-需要准备DOS下的NE2000驱动和WINPKT驱动，以保证Windows 3.x下的Trumpet Winsock能正常使用NE2000网卡。
-
-DOSBox-X需要在`dosbox-x.conf`中将NE2000的`backend`设置为`slirp`，然后在`[ethernet, slirp]`小节中进行以下设置：
-
-	mtu                   = 1500
-	mru                   = 1500
-	ipv4_network          = 10.0.2.0
-	ipv4_netmask          = 255.255.255.0
-	ipv4_host             = 10.0.2.2
-	ipv4_nameserver       = 8.8.8.8
-	ipv4_dhcp_start       = 10.0.2.15
-
-`AUTOEXEC.BAT`中添加以下命令：
-
-	LH NE2000.COM 0x60 3 0x300
-	LH WINPKT.COM 0x60
-
-Trumpet Winsock中进行以下设置：
-
-* 设置`IP address`为`10.0.2.15`
-* 设置`Netmask`为`255.255.255.0`
-* 设置`Default gateway`为`10.0.2.2`
-* 设置`Packet vector`为`60`
-* 设置`MTU`为`1500`
-* 设置`TCP RWIN`和`TCP RSS`为`1460`
-
-之后通过 `10.0.2.2`+端口号 即可访问DOSBox-X模拟器所在主机上的服务（主机上的服务可绑定`127.0.0.1`以限制仅本机可访问）。
-
-### DNS配置
-
-Linux主机端DNSmasq可使用以下配置：
-
-	bind-interfaces
-	no-resolv
-	no-hosts
-	server=8.8.8.8
-	listen-address=10.0.2.15
-	address=/mysite.com/10.0.2.2
-	address=/www.mysite.com/10.0.2.2
-
-使用`ppp-over-socket`（如Termux/Android环境，非root无法绑定53端口）时，可在主机端运行unbound并监听`127.0.0.1@8053`：
-
-	server:
-	    interface: 127.0.0.1@8053
-	    access-control: 127.0.0.0/8 allow
-	    local-zone: "mysite.com." redirect
-	    local-data: "mysite.com. 300 IN A 10.0.2.2"
-
-	forward-zone:
-	    name: "."
-	    forward-addr: 223.5.5.5
-	    forward-addr: 8.8.8.8
-
-`pppisp.conf`中设置`dns = 10.0.2.2`（既通过IPCP下发给客户端，也作为libslirp的虚拟DNS地址），并保留把`10.0.2.2:53`映射到宿主`8053`的`udp_port_remaps`/`tcp_port_remaps`规则。Trumpet Winsock在`File -> Setup -> Name server`中填`10.0.2.2`（`TRUMPWSK.INI`中为`dns=10.0.2.2`）。详见[ppp-over-socket/README.md](ppp-over-socket/README.md)的DNS server小节。
-
-Termux环境下，`unbound`和`pppispd`可以交给`retro-servers`托管（`retroservers:SubprocessServer`模块，见`retro-servers.example.toml`的`[[SubprocessServer.servers]]`配置段），随`retro-servers`一起启停；此时`dns-ctl.sh`仅作应急独立启动工具使用。详见[ppp-over-socket/README.md](ppp-over-socket/README.md)的Running under retro-servers小节。
-
 ### 补充说明
 
 * 制作模拟器使用的BIN+CUE格式的音乐CD镜像可使用`shntool`的`cue`和`join`功能。
@@ -124,7 +69,6 @@ Termux环境下，`unbound`和`pppispd`可以交给`retro-servers`托管（`retr
 * `retro-servers`中的自制服务，使用1024以下端口前需要执行`sudo setcap 'cap_net_bind_service=+ep' /usr/bin/python3`开启相关权限；`/usr/bin/python3`必要时需顺着软链接找到真正的可执行文件本身。
 * Programmer's File Editor在Windows 3.2上无法输入中文，故不予安装。
 * WinZip实测2037年之后不可用，如无压缩解压需要可不安装。
-* Windows 3.2可实现拨号上网功能，详情请见[PPP\_Network.md](PPP_Network.md)
 
 ### AI时代的新用法
 
