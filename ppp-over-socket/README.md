@@ -70,6 +70,54 @@ The PPP peer gets an address from `dhcp_start` (10.0.2.15), gateway
 `host` (10.0.2.2) and DNS `dns` (10.0.2.3); all are configurable and are
 handed out via IPCP. Each accepted connection gets its own libslirp instance.
 
+### Running under retro-servers
+
+`pppispd` can be started and stopped together with `retro-servers` through its
+generic `SubprocessServer` module, so `retro-servers stop` also tears down the
+PPP server (and e.g. a local `unbound`). Add to `~/.retro-servers.toml`:
+
+```toml
+modules=[
+# ... other modules ...
+"retroservers:SubprocessServer"
+]
+
+# started in list order, stopped in reverse order
+[[SubprocessServer.servers]]
+name="unbound"
+command="/data/data/com.termux/files/usr/bin/unbound"
+args=["-d","-c","~/.config/opendesk-dns/unbound.conf"]
+ready_check="127.0.0.1:8053"
+restart="on-failure"
+
+[[SubprocessServer.servers]]
+name="pppispd"
+command="/data/data/com.termux/files/usr/bin/pppispd"
+args=["-c","~/pppisp.conf"]
+ready_pattern="listening on"
+restart="on-failure"
+```
+
+The configuration file path stays in `args` (the module expands `~` and
+`$VAR`); the contents of `pppisp.conf` / `unbound.conf` are not inlined into
+the TOML. The child's stdout/stderr is forwarded to `~/.retro-servers.log`
+with a `[name]` prefix. `ready_check` is probed before start (must be free)
+and after start (waits until it accepts connections); `ready_pattern` watches
+the child's output. Do not point `ready_check` at pppispd's TCP port: every
+accepted connection creates a PPP session.
+
+Notes:
+
+- Prefer setting `socket =` (empty) in `pppisp.conf`: `pppispd` unlinks the
+  UNIX socket path before binding, so a second instance would delete the
+  running one's socket. The TCP listener used by emulators is unaffected.
+- If an instance is already running (e.g. started via `dns-ctl.sh` or by
+  hand), the module logs a "already in use" error and backs off instead of
+  killing it; stop the old instance first.
+- If `retro-servers` itself is killed with `SIGKILL`, the children survive
+  (they run in their own session). Clean them up before restarting:
+  `pkill -f pppispd`, `dns-ctl.sh stop`.
+
 ### DNS server
 
 `dns` is handed to the peer via IPCP and is also passed to libslirp as its

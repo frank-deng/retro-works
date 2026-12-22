@@ -109,6 +109,8 @@ Windows 95自带Internet Explorer和PPP拨号器+TCP/IP协议栈。
 
 Windows 95需要检查“使用远程网上的默认网关”选项是否被选中，否则将无法连接目标服务器。
 
+**说明：**在Termux等Linux环境中，`pppispd`和`unbound`可以由`retro-servers`的`SubprocessServer`模块托管，随`retro-servers`一同启停（配置见`retro-servers.example.toml`及`ppp-over-socket/README.md`的Running under retro-servers小节）。
+
 **注意：**必须保证所有PPP连接使用单独的用户名，否则将导致PPP服务器异常。
 
 Windows 3.2上可使用附件中的“终端仿真程序”排查Modem相关故障。

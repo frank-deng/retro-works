@@ -9,10 +9,11 @@ modules=[
 "retroservers:POP3Server",
 "retroservers:SMTPServer",
 "retroservers:FTP2SFTPBridgeServer",
-"retroservers:TelnetServerSSH"
+"retroservers:TelnetServerSSH",
 "retroservers:FTPTermuxServer",
 "retroservers:TelnetServerTermux",
-"retroservers:HTTPFileServer"
+"retroservers:HTTPFileServer",
+"retroservers:SubprocessServer"
 ]
 
 [web]
@@ -129,4 +130,33 @@ max_connections=10
 encoding="gbk"
 username="username"
 password="sha256_hash"
+
+# External processes started/stopped together with retro-servers.
+# Entries are started in list order and stopped in reverse order.
+#   command        executable (absolute path recommended)
+#   args           argument list; "~" and "$VAR" are expanded by the module
+#   cwd            working directory (default "~")
+#   env            extra environment variables
+#   ready_check    "host:port" probed before start (must be free) and after
+#                  start (wait until it accepts connections)
+#   ready_pattern  substring of a stdout line meaning "ready"
+#   restart        never | on-failure (default) | always
+#   restart_limit  give up after this many consecutive start failures (default 5)
+#   backoff_max    maximum restart delay in seconds (default 30)
+#   stop_timeout   seconds to wait after SIGTERM before SIGKILL (default 5)
+#   start_timeout  seconds to wait for readiness (default 10)
+
+[[SubprocessServer.servers]]
+name="unbound"
+command="/data/data/com.termux/files/usr/bin/unbound"
+args=["-d","-c","~/.config/opendesk-dns/unbound.conf"]
+ready_check="127.0.0.1:8053"
+restart="on-failure"
+
+[[SubprocessServer.servers]]
+name="pppispd"
+command="/data/data/com.termux/files/usr/bin/pppispd"
+args=["-c","~/pppisp.conf"]
+ready_pattern="listening on"
+restart="on-failure"
 

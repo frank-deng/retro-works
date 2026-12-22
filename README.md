@@ -115,6 +115,8 @@ Linux主机端DNSmasq可使用以下配置：
 
 `pppisp.conf`中设置`dns = 10.0.2.2`（既通过IPCP下发给客户端，也作为libslirp的虚拟DNS地址），并保留把`10.0.2.2:53`映射到宿主`8053`的`udp_port_remaps`/`tcp_port_remaps`规则。Trumpet Winsock在`File -> Setup -> Name server`中填`10.0.2.2`（`TRUMPWSK.INI`中为`dns=10.0.2.2`）。详见[ppp-over-socket/README.md](ppp-over-socket/README.md)的DNS server小节。
 
+Termux环境下，`unbound`和`pppispd`可以交给`retro-servers`托管（`retroservers:SubprocessServer`模块，见`retro-servers.example.toml`的`[[SubprocessServer.servers]]`配置段），随`retro-servers`一起启停；此时`dns-ctl.sh`仅作应急独立启动工具使用。详见[ppp-over-socket/README.md](ppp-over-socket/README.md)的Running under retro-servers小节。
+
 ### 补充说明
 
 * 制作模拟器使用的BIN+CUE格式的音乐CD镜像可使用`shntool`的`cue`和`join`功能。
