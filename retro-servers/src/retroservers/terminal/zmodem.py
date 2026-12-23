@@ -1,4 +1,3 @@
-import asyncio
 import contextlib
 import os
 import re
@@ -18,7 +17,6 @@ DEFAULT_LOGIN_BYE="\r\nSysOp: Forget it, try again later.\r\n"
 
 MAX_NAME_TRIES=3
 MAIL_ID_RE=re.compile(r'^\s*\[Mail-ID:\s*(\d+)\]\s*$',re.M)
-INBOX_WATCH_INTERVAL=0.02
 
 
 class ZModemInboxServerInstance(TCPServer):
@@ -44,26 +42,21 @@ class ZModemInboxServerInstance(TCPServer):
         spool=os.path.join(inbox_dir,
             f'{int(time.time())}-{os.getpid()}-{os.urandom(3).hex()}')
         os.makedirs(spool,exist_ok=True)
-        order=[]
         try:
             await self._send_unread(reader,writer,uid)
             if not reader.at_eof():
-                watcher=asyncio.create_task(self._watch_inbox(spool,order))
-                try:
-                    rounds=int(cfg.get('recv_rounds',0))
-                    n=0
-                    while not reader.at_eof() and (rounds==0 or n<rounds):
-                        async with CommandHandler(reader,writer,
-                                ['lrz','-y'],cwd=spool) as h:
-                            pass
-                        n+=1
-                        self.logger.debug(f'lrz round {n} rc={h.returncode}')
-                finally:
-                    watcher.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await watcher
+                rounds=int(cfg.get('recv_rounds',0))
+                n=0
+                while not reader.at_eof() and (rounds==0 or n<rounds):
+                    os.makedirs(spool,exist_ok=True)
+                    async with CommandHandler(reader,writer,
+                            ['lrz','-y'],cwd=spool) as h:
+                        pass
+                    n+=1
+                    self.logger.debug(f'lrz round {n} rc={h.returncode}')
+                    await self._process_inbox(spool,uid)
         finally:
-            await self._deliver_inbox(spool,order,uid)
+            await self._process_inbox(spool,uid)
 
     async def _ask_username(self,reader,writer,mc):
         cfg=self._config
@@ -111,9 +104,7 @@ class ZModemInboxServerInstance(TCPServer):
             return
         enc=cfg.get('encoding','gbk')
         width=int(cfg.get('wrap_width',76))
-        out_dir=os.path.join(os.path.expanduser(
-            cfg.get('inbox_dir','~/.zmodem-inbox')),'out')
-        os.makedirs(out_dir,exist_ok=True)
+        inbox_dir=os.path.expanduser(cfg.get('inbox_dir','~/.zmodem-inbox'))
         while not reader.at_eof():
             eids=await self._list_unread(mc,uid)
             if not eids:
@@ -123,72 +114,37 @@ class ZModemInboxServerInstance(TCPServer):
                 if not detail:
                     continue
                 mail=detail[0]
-                path=os.path.join(out_dir,f'{eid}.txt')
                 body=mail['body'].replace('\r\n','\n').replace('\r','\n').rstrip()
                 body=wrap_text(body,width)
                 text=f"{body}\n\n[Mail-ID: {mail['id']}]\n"
                 text=text.replace('\n','\r\n')
-                with open(path,'wb') as f:
-                    f.write(text.encode(enc,errors='replace'))
-                try:
-                    async with CommandHandler(reader,writer,['lsz',path],
-                            cwd=out_dir) as h:
-                        pass
-                finally:
-                    with contextlib.suppress(OSError):
-                        os.remove(path)
+                data=text.encode(enc,errors='replace')
+                async with CommandHandler(reader,writer,['lsz','-'],
+                        cwd=inbox_dir,stdin_data=data,
+                        env={'ONAME':f'{eid}.txt'}) as h:
+                    pass
                 if h.returncode!=0:
                     self.logger.warning(
                         f'lsz failed rc={h.returncode} email={eid}')
                     return
                 await mc.mark_read(uid,eid)
 
-    async def _watch_inbox(self,spool,order):
-        seen=set()
-        while True:
-            try:
-                names=os.listdir(spool)
-            except OSError:
-                names=[]
-            for name in names:
-                if name in seen or name.startswith('.'):
-                    continue
-                if not os.path.isfile(os.path.join(spool,name)):
-                    continue
-                seen.add(name)
-                order.append(name)
-            await asyncio.sleep(INBOX_WATCH_INTERVAL)
-
-    async def _deliver_inbox(self,spool,order,uid):
+    async def _process_inbox(self,spool,uid):
+        """spool 里每个文件单独成一封邮件，收完一个就立即处理。"""
         try:
             cfg=self._config
-            files=[name for name in order
-                if os.path.isfile(os.path.join(spool,name))]
-            for name in os.listdir(spool):
+            if not os.path.isdir(spool):
+                return
+            files=[]
+            for name in sorted(os.listdir(spool)):
                 if name.startswith('.'):
                     continue
-                if not os.path.isfile(os.path.join(spool,name)):
-                    continue
-                if name not in files:
+                if os.path.isfile(os.path.join(spool,name)):
                     files.append(name)
             if not files:
                 with contextlib.suppress(OSError):
                     os.rmdir(spool)
                 return
-            texts=[]
-            for name in files:
-                with open(os.path.join(spool,name),'rb') as f:
-                    raw=f.read()
-                try:
-                    text=raw.decode('utf-8')
-                except UnicodeDecodeError:
-                    text=raw.decode('gbk',errors='replace')
-                texts.append(text)
-            body='\n'.join(texts)
-            prev_email_id=None
-            for match in MAIL_ID_RE.finditer(body):
-                prev_email_id=int(match.group(1))
-            body=MAIL_ID_RE.sub('',body)
             mc=MailCenter.get_instance()
             if mc is None:
                 self.logger.warning('MailCenter unavailable')
@@ -200,18 +156,32 @@ class ZModemInboxServerInstance(TCPServer):
             if to_uid is None or await mc.get_addr_from_uid(to_uid) is None:
                 self.logger.error(f'mail_to_uid {to_uid} invalid')
                 return
-            await mc.send(uid,[to_uid],[],'',body,prev_email_id)
-            done_dir=os.path.join(os.path.dirname(spool),'done',
-                                  os.path.basename(spool))
-            os.makedirs(done_dir,exist_ok=True)
             for name in files:
-                with contextlib.suppress(OSError):
-                    os.replace(os.path.join(spool,name),
-                               os.path.join(done_dir,name))
+                try:
+                    await self._deliver_one(spool,name,uid,to_uid,mc)
+                except Exception as e:
+                    self.logger.error(e,exc_info=True)
+                finally:
+                    with contextlib.suppress(OSError):
+                        os.remove(os.path.join(spool,name))
             with contextlib.suppress(OSError):
                 os.rmdir(spool)
         except Exception as e:
             self.logger.error(e,exc_info=True)
+
+    async def _deliver_one(self,spool,name,uid,to_uid,mc):
+        path=os.path.join(spool,name)
+        with open(path,'rb') as f:
+            raw=f.read()
+        try:
+            text=raw.decode('utf-8')
+        except UnicodeDecodeError:
+            text=raw.decode('gbk',errors='replace')
+        prev_email_id=None
+        for match in MAIL_ID_RE.finditer(text):
+            prev_email_id=int(match.group(1))
+        body=MAIL_ID_RE.sub('',text)
+        await mc.send(uid,[to_uid],[],'',body,prev_email_id)
 
 
 class ZModemInboxServer(ServerGroup):
