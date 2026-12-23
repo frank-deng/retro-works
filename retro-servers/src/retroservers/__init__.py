@@ -6,6 +6,7 @@ from .ftptermux import FTPTermuxServer
 from .web import WebServer
 from .httpfileserver import HTTPFileServer
 from .terminal.termux import TelnetServerTermux,DialinServerTermux
+from .terminal.zmodem import ZModemInboxServer
 from .terminal.ssh import TelnetServerSSH,DialinServerSSH
 from .subprocessserver import SubprocessServer
 

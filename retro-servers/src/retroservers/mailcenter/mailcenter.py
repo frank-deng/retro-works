@@ -114,6 +114,10 @@ CREATE TABLE IF NOT EXISTS recipient (
     async def is_robot(self,uid):
         return uid in self._robot
 
+    async def get_uid_by_name(self,name):
+        user=self._users_by_name.get(name)
+        return user['uid'] if user else None
+
     async def auth(self,username,password):
         if not username or not password or username not in self._user_login:
             return None

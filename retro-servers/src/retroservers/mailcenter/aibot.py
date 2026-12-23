@@ -78,10 +78,10 @@ class MailUserRobotAI(MailUserRobot):
             })
         for email in reversed(email_list):
             uid,subject,body,extra=email['from_uid'],email['subject'],email['body'],email.get('extra')
-            if re.match(r'^(Re:|Fwd:)',subject,re.IGNORECASE):
-                subject=''
-            else:
+            if subject and not re.match(r'^(Re:|Fwd:)',subject,re.IGNORECASE):
                 subject+='\n'
+            else:
+                subject=''
             user_type=await self._get_user_type(uid)
             if last_user_type is None or user_type!=last_user_type:
                 last_user_type=user_type

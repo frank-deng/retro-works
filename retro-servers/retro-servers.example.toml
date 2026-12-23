@@ -13,6 +13,7 @@ modules=[
 "retroservers:FTPTermuxServer",
 "retroservers:TelnetServerTermux",
 "retroservers:HTTPFileServer",
+"retroservers:ZModemInboxServer",
 "retroservers:SubprocessServer"
 ]
 
@@ -159,4 +160,21 @@ command="/data/data/com.termux/files/usr/bin/pppispd"
 args=["-c","~/pppisp.conf"]
 ready_pattern="listening on"
 restart="on-failure"
+
+# 问答站拨入服务：ZMODEM 收发（无密码、无 bash；连接后先下发未读，再进入 lrz 接收）
+# host 可不写，默认 127.0.0.1
+[[ZModemInboxServer.servers]]
+port=8095
+max_connection=10
+buf_size=4096
+inbox_dir="~/.zmodem-inbox"
+mail_to_uid=1
+encoding="gbk"
+recv_rounds=0
+wrap_width=76               # 下发 txt 折行宽度（列，汉字算 2 列）；0 = 不折行
+# 可选的提示文案（省略即用内置英文文案）
+# login_banner="..."
+# login_prompt="..."
+# unknown_user="..."
+# login_bye="..."
 
