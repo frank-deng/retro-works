@@ -20,7 +20,6 @@ Retro Programming Works 怀旧编程作品
 
 ### 主要用途
 
-* BASIC编程（仅限`QB486`目录中的BASIC程序）
 * 文字处理（WPS 97）
 * 听CD、MIDI
 * DOS Mario等小游戏
@@ -73,6 +72,45 @@ Windows 3.2可实现拨号上网功能，使用Trumpet Winsock或Microsoft Inter
 ### AI时代的新用法
 
 通过FoxMail的SMTP/POP3协议收发纯文本邮件，或使用`retro-servers`目录中提供的兼容Internet Explorer 3.0的纯HTML网页版邮件系统，可直接向现代大模型API问问题，并将大模型的回答以回复邮件的形式返回，可用于解答现实生活中的问题。
+
+
+8086 Developer PC
+-----------------
+
+国内90年代中后期，一名穷且益坚，不坠青云之志的顶级程序员所用开发机，致力于将该机潜力发挥到极致。
+
+### 配置
+
+* CPU: 8088 8MHz
+* RAM: 640k
+* GW212多功能卡（支持串口、大容量软驱、ISA RTC等）
+* Floppy Drive A: 5.25" 1.2M
+* Floppy Drive B: 3.5" 1.44M
+* Display: Hercules Graphic Adapter with white monochrome monitor
+* Modem
+
+### 主要用途
+
+* C、汇编开发
+* WPS中英文文字处理，练习五笔打字
+* Modem对拨交换数据
+
+### 安装说明
+
+推荐安装以下软件：
+
+* Turbo C 2.0
+* TASM
+* CCDOS
+* WPS
+* Telix
+* Norton Editor
+
+本机可构建的分代码可在`C_ASM`目录中找到。
+
+### AI时代的新用法
+
+Telix通过Modem拨号直连服务端，使用ZMODEM协议将问题用文本文件发服务端然后转交AI，并用ZMODEM协议将AI的回答以文本文件的形式下载到本地，可用于解答现实生活中的问题。`retro-servers`目录中可找到服务端相关代码。
 
 
 1990s PC
