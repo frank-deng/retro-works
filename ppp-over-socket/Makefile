@@ -5,9 +5,11 @@ SLIRP_CFLAGS := $(shell $(PKG_CONFIG) --cflags slirp 2>/dev/null)
 SLIRP_LIBS := $(shell $(PKG_CONFIG) --libs slirp 2>/dev/null || echo -lslirp)
 
 SRCS := src/ppp_hdlc.cpp src/ppp_fsm.cpp src/ppp_lcp.cpp src/ppp_ipcp.cpp \
-        src/ppp_auth.cpp src/ppp_server.cpp src/slirp_backend.cpp src/port_remap.cpp
+        src/ppp_auth.cpp src/ppp_server.cpp src/slirp_backend.cpp src/port_remap.cpp \
+        src/terminal_login.cpp
 TEST_SRCS := tests/test_ppp.cpp src/ppp_hdlc.cpp src/ppp_fsm.cpp src/ppp_lcp.cpp \
-             src/ppp_ipcp.cpp src/ppp_auth.cpp src/port_remap.cpp
+             src/ppp_ipcp.cpp src/ppp_auth.cpp src/port_remap.cpp \
+             src/terminal_login.cpp
 
 all: pppispd
 

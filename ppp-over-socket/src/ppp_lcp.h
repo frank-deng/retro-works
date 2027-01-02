@@ -21,7 +21,8 @@ class PppLcp {
 public:
 	PppLcp();
 
-	void Init(PppServer* srv, bool allow_pap, bool allow_chap, bool require_auth);
+	void Init(PppServer* srv, bool allow_pap, bool allow_chap, bool require_auth,
+	          bool prefer_pap = false);
 	void ResetOptions();
 
 	/* Process a received LCP packet (without the PPP protocol header) */
@@ -50,6 +51,8 @@ public:
 	bool allow_pap;
 	bool allow_chap;
 	bool require_auth;
+	/* Propose PAP before CHAP when both are allowed */
+	bool prefer_pap;
 
 	/* True when the peer rejected every authentication option we have */
 	bool auth_negotiation_failed;
@@ -83,6 +86,9 @@ public:
 
 private:
 	void EncodeOptions(uint8_t* out, int* pos);
+	/* First allowed authentication protocol in preferred order, 0 if none */
+	uint16_t PickAuthProto(void) const;
+	void SelectAuthProto(uint16_t proto);
 };
 
 #endif /* PPP_LCP_H */

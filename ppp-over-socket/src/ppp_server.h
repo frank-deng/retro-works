@@ -26,6 +26,7 @@
 struct PppConfig {
 	bool allow_pap = true;
 	bool allow_chap = true;
+	bool prefer_pap = false; /* propose PAP before CHAP when both are allowed */
 	bool require_auth = true;
 	std::vector<PppUserEntry> users;
 	std::string server_name = "ppp-over-socket";

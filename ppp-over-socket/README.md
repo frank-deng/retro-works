@@ -51,7 +51,63 @@ Command line options (see `./pppispd --help` and `pppisp.conf.example`):
 
 - `-c/--config <file>`: read configuration file
 - `--user user:pass` (repeatable), `--auth chap,pap`, `--no-auth`
+- `--terminal-login` / `--no-terminal-login`: text login before PPP (see below)
 - `--name`, `--echo-interval`, `--echo-failure`, `--log`, `--log-file <path>`, `--selftest`
+
+`auth` (and `--auth`) is a comma separated list of allowed protocols; the
+**first entry is the preferred one**, proposed first in the LCP
+Configure-Request, the other entries are only fallbacks when the peer
+rejects or NAKs it:
+
+- `auth = chap,pap` — CHAP-MD5 preferred, PAP fallback (default)
+- `auth = pap,chap` — PAP preferred, CHAP-MD5 fallback (peer sees the
+  password in clear text; only use on a trusted link)
+- `auth = pap` / `auth = chap` — one protocol only
+
+### Terminal (text) login
+
+With `terminal_login = true` (or `--terminal-login`) the server first runs a
+plain-text login on the raw stream — like a dial-up ISP — and only starts PPP
+after it succeeded. This lets text-only clients (Trumpet Winsock login
+script, the Windows 95 "post-dial terminal window") authenticate before any
+PPP frame is exchanged. Credentials are the same `users` list as PAP/CHAP:
+
+```
+\r\nWelcome to ppp-over-socket\r\n\r\nlogin: <username>\r\nPassword: \r\n
+Succeed\r\n~..}(first LCP Configure-Request)...
+```
+
+- Username characters are echoed (plus `\b \b` for backspace), the password is
+  not echoed. Lines end with `\r`, `\n` or `\r\n`; max 64 characters; control
+  and 8-bit bytes are dropped. An empty username re-prompts `login:` without
+  consuming an attempt.
+- Unknown users are prompted for a password as well (no user enumeration).
+- `terminal_login_retries` (default 3) failed attempts, then
+  `Login incorrect` + disconnect; `terminal_login_timeout` (default 60 s)
+  covers the whole login (`Login timed out` + disconnect).
+- The `terminal_login_ok` marker (default `Succeed`) is sent once, right
+  before the first PPP frame, and doubles as a synchronisation point for
+  client scripts (`input 10 Succeed`). It must not contain `~` (0x7e is the
+  HDLC flag). It is queued ahead of the LCP Configure-Request, so the byte
+  order on the wire is always text-then-PPP.
+- A client that skips the login and sends a PPP frame (`0x7e` flag) directly
+  is logged as `PPP frame received before login` and disconnected. A literal
+  `~` typed as the first character of a line is still accepted (the flag is
+  only assumed when `0x7e` is followed by `0xff` or another `0x7e`).
+- `terminal_login` is independent of `require_auth`: enable both for
+  text login followed by CHAP/PAP, or `terminal_login = true` with
+  `require_auth = false` for text login only.
+
+Client side:
+
+- Trumpet Winsock `LOGIN.CMD`: after the CONNECT match, wait for `login:`,
+  send the username, wait for `Password:`, send the password, wait for
+  `Succeed`, then let Trumpet start PPP. Disable local echo in the terminal
+  (the server echoes the username itself).
+- Windows 95 dial-up networking: tick "Bring up terminal window after
+  dialing" and type the username/password there.
+- DOSBox-X `serial1=modem` (TCP) works the same way; `telnet 127.0.0.1 <port>`
+  is handy for testing the prompt.
 
 Log messages (`PPP: ...`) go to stderr by default; `log_file` in the config
 file (or `--log-file <path>`) appends them to a file instead. The file is
@@ -164,7 +220,8 @@ with explicit `local-data` lines for only the listed names.
   shim (`AT` -> `OK`, `ATD...` -> `CONNECT 57600`) or use an emulator-side modem
   like DOSBox-X's `serial1=modem`.
 - Only CHAP-MD5 and PAP are implemented. Peers that only offer MS-CHAP/EAP
-  are asked (Configure-Nak) to use CHAP-MD5 or PAP.
+  are asked (Configure-Nak) to use CHAP-MD5 or PAP; which one is suggested
+  follows the `auth` preference order.
 
 ## Security
 
@@ -180,6 +237,9 @@ text; CHAP-MD5 is weak by modern standards).
   non-loopback address, you are responsible for isolating the service
   (firewall, access controls, strong credentials).
 - Use throwaway credentials; never reuse real passwords.
+- The optional terminal login (if enabled) sends the password in clear text as
+  well, and the failure log records only the username and the remaining
+  attempt count, never the password.
 - This software is provided "as is", without warranty of any kind. The
   authors and licensor are not liable for any damage or security incident
   resulting from its use.

@@ -13,11 +13,26 @@ socket = /tmp/pppisp.sock
 # tcp_bind = 127.0.0.1
 # tcp_port = 5555
 
-# Authentication: chap,pap (CHAP-MD5 first, PAP fallback), pap or chap.
+# Authentication: comma separated list; the first entry is the preferred
+# protocol (proposed first during LCP), the others are fallbacks:
+#   auth = chap,pap   CHAP-MD5 preferred, PAP fallback (default)
+#   auth = pap,chap   PAP preferred, CHAP-MD5 fallback
+#   auth = pap        PAP only
+#   auth = chap       CHAP-MD5 only
 auth = chap,pap
 require_auth = true
 users = alice:secret bob:pass123
 name = ppp-over-socket
+
+# Text (terminal) login performed on the raw stream before PPP starts:
+# the client sees "login:" / "Password:" prompts and has to authenticate
+# with the same users list; only then the ok marker is sent and PPP starts.
+# Independent of require_auth (both may be enabled).
+# terminal_login = true
+# terminal_login_timeout = 60      # seconds for the whole login
+# terminal_login_retries = 3       # username/password attempts
+# terminal_login_banner = Welcome to ppp-over-socket
+# terminal_login_ok = Succeed      # sent once before PPP (no '~' allowed)
 
 # LCP echo keepalive
 echo_interval = 30

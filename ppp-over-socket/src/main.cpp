@@ -31,6 +31,7 @@
 #include <arpa/inet.h>
 
 #include "ppp_server.h"
+#include "terminal_login.h"
 #include "ppp_log.h"
 
 extern void PPP_SelfTest(void);
@@ -44,6 +45,8 @@ struct RuntimeConfig {
 	std::string log_file; /* empty = log to stderr */
 	bool verbose = false;
 	bool quiet = false; /* suppress log messages written to stderr */
+	bool terminal_login = false; /* text login before PPP */
+	TerminalLoginConfig login;
 };
 
 static volatile sig_atomic_t g_stop = 0;
@@ -95,6 +98,22 @@ static void add_users(RuntimeConfig& rc, const std::string& list)
 	}
 }
 
+/* Parse an auth list such as "chap,pap", "pap,chap", "pap" or "chap".
+ * The first entry is the preferred protocol: it is proposed first during
+ * LCP, the other one is only used as a fallback. */
+static void set_auth_list(RuntimeConfig& rc, const std::string& v)
+{
+	std::string s = lower(v);
+	size_t pp = s.find("pap");
+	size_t pc = s.find("chap");
+	bool pap = pp != std::string::npos;
+	bool chap = pc != std::string::npos;
+	if (!pap && !chap) return;
+	rc.ppp.allow_pap = pap;
+	rc.ppp.allow_chap = chap;
+	rc.ppp.prefer_pap = pap && (!chap || pp <= pc);
+}
+
 static bool parse_bool(const std::string& v)
 {
 	std::string s = lower(trim(v));
@@ -130,15 +149,7 @@ static void load_config_file(RuntimeConfig& rc, const std::string& path)
 		else if (k == "tcp_bind") rc.tcp_bind = v;
 		else if (k == "tcp_port") rc.tcp_port = atoi(v.c_str());
 		else if (k == "users") add_users(rc, v);
-		else if (k == "auth") {
-			std::string a = lower(v);
-			bool pap = a.find("pap") != std::string::npos;
-			bool chap = a.find("chap") != std::string::npos;
-			if (pap || chap) {
-				rc.ppp.allow_pap = pap;
-				rc.ppp.allow_chap = chap;
-			}
-		}
+		else if (k == "auth") set_auth_list(rc, v);
 		else if (k == "require_auth") rc.ppp.require_auth = parse_bool(v);
 		else if (k == "name") rc.ppp.server_name = v;
 		else if (k == "echo_interval") rc.ppp.echo_interval_sec = (uint32_t)atoi(v.c_str());
@@ -153,6 +164,19 @@ static void load_config_file(RuntimeConfig& rc, const std::string& path)
 		else if (k == "mtu") rc.ppp.mtu = atoi(v.c_str());
 		else if (k == "tcp_port_remaps") rc.ppp.tcp_port_remaps = v;
 		else if (k == "udp_port_remaps") rc.ppp.udp_port_remaps = v;
+		else if (k == "terminal_login") rc.terminal_login = parse_bool(v);
+		else if (k == "terminal_login_timeout") {
+			int t = atoi(v.c_str());
+			if (t > 0) rc.login.timeout_ms = (uint32_t)t * 1000u;
+			else LOG_MSG("invalid terminal_login_timeout '%s'", v.c_str());
+		}
+		else if (k == "terminal_login_retries") {
+			int n = atoi(v.c_str());
+			if (n > 0) rc.login.max_attempts = n;
+			else LOG_MSG("invalid terminal_login_retries '%s'", v.c_str());
+		}
+		else if (k == "terminal_login_banner") rc.login.banner = v;
+		else if (k == "terminal_login_ok") rc.login.ok_msg = v;
 		else LOG_MSG("unknown config key '%s'", k.c_str());
 	}
 	fclose(f);
@@ -164,8 +188,11 @@ static void usage(const char* prog)
 	       "  -c, --config <file>       read configuration file (socket, tcp_bind\n"
 	       "                            and tcp_port are set there)\n"
 	       "      --user <name:pass>    add a PAP/CHAP user (repeatable)\n"
-	       "      --auth <chap,pap>     allowed auth protocols (chap,pap | pap | chap)\n"
+	       "      --auth <chap,pap>     allowed auth protocols, first is preferred\n"
+	       "                            (chap,pap | pap,chap | pap | chap)\n"
 	       "      --no-auth             do not require authentication\n"
+	       "      --terminal-login      text login (login:/Password:) before PPP\n"
+	       "      --no-terminal-login   start PPP immediately (default)\n"
 	       "      --name <name>         server name for CHAP/PAP\n"
 	       "      --echo-interval <sec> LCP echo interval (0 disables)\n"
 	       "      --echo-failure <n>    lost echo limit\n"
@@ -254,9 +281,21 @@ static int listen_tcp(int port, const std::string& bind_addr)
 struct Session {
 	int fd = -1;
 	PppServer server;
+	TerminalLogin login;
 	std::vector<uint8_t> out;
 	uint64_t last_tick = 0;
 	bool want_close = false;
+	bool ppp_started = false;
+
+	/* Move pending login text into the outgoing queue (keeps ordering: login
+	 * text is appended before any PPP bytes of the same loop iteration). */
+	void DrainLogin(void)
+	{
+		uint8_t buf[512];
+		size_t n;
+		while ((n = login.TakeBytes(buf, sizeof(buf))) > 0)
+			out.insert(out.end(), buf, buf + n);
+	}
 };
 
 static void close_session(Session* s)
@@ -280,13 +319,10 @@ int main(int argc, char** argv)
 		std::string a = argv[i];
 		if ((a == "-c" || a == "--config") && i + 1 < argc) config_file = argv[++i];
 		else if (a == "--user" && i + 1 < argc) add_users(rc, argv[++i]);
-		else if (a == "--auth" && i + 1 < argc) {
-			std::string v = lower(argv[++i]);
-			bool pap = v.find("pap") != std::string::npos;
-			bool chap = v.find("chap") != std::string::npos;
-			if (pap || chap) { rc.ppp.allow_pap = pap; rc.ppp.allow_chap = chap; }
-		}
+		else if (a == "--auth" && i + 1 < argc) set_auth_list(rc, argv[++i]);
 		else if (a == "--no-auth") rc.ppp.require_auth = false;
+		else if (a == "--terminal-login") rc.terminal_login = true;
+		else if (a == "--no-terminal-login") rc.terminal_login = false;
 		else if (a == "--name" && i + 1 < argc) rc.ppp.server_name = argv[++i];
 		else if (a == "--echo-interval" && i + 1 < argc) rc.ppp.echo_interval_sec = (uint32_t)atoi(argv[++i]);
 		else if (a == "--echo-failure" && i + 1 < argc) rc.ppp.echo_failure = atoi(argv[++i]);
@@ -317,7 +353,7 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	if (rc.ppp.require_auth && rc.ppp.users.empty()) {
+	if ((rc.ppp.require_auth || rc.terminal_login) && rc.ppp.users.empty()) {
 		fprintf(stderr, "pppispd: authentication required but no users configured (use --user name:pass or 'users =')\n");
 		return 1;
 	}
@@ -389,7 +425,12 @@ int main(int argc, char** argv)
 				s->fd = cfd;
 				s->last_tick = monotonic_ms();
 				if (rc.verbose) LOG_MSG("accepted client connection");
-				s->server.Start(rc.ppp);
+				if (rc.terminal_login) {
+					s->login.Start(rc.login, rc.ppp.users);
+				} else {
+					s->server.Start(rc.ppp);
+					s->ppp_started = true;
+				}
 				sessions.push_back(s);
 			}
 		}
@@ -405,14 +446,35 @@ int main(int argc, char** argv)
 			uint64_t elapsed = now >= s->last_tick ? now - s->last_tick : 0;
 			if (elapsed > 1000) elapsed = 1000;
 			s->last_tick = now;
-			s->server.Tick((uint32_t)elapsed);
+			if (s->ppp_started) {
+				s->server.Tick((uint32_t)elapsed);
+			} else {
+				s->login.Tick((uint32_t)elapsed);
+				s->DrainLogin();
+				if (s->login.GetResult() == TerminalLogin::LOGIN_REJECTED)
+					s->want_close = true;
+			}
 
 			if (revents & (POLLIN | POLLHUP | POLLERR)) {
 				uint8_t buf[4096];
 				for (;;) {
 					ssize_t n = recv(s->fd, buf, sizeof(buf), 0);
 					if (n > 0) {
-						s->server.FeedBytes(buf, (size_t)n);
+						if (s->ppp_started) {
+							s->server.FeedBytes(buf, (size_t)n);
+						} else {
+							size_t off = 0;
+							TerminalLogin::Result r = s->login.FeedBytes(buf, (size_t)n, &off);
+							s->DrainLogin();
+							if (r == TerminalLogin::LOGIN_OK) {
+								s->server.Start(rc.ppp);
+								s->ppp_started = true;
+								if (off < (size_t)n)
+									s->server.FeedBytes(buf + off, (size_t)n - off);
+							} else if (r == TerminalLogin::LOGIN_REJECTED) {
+								s->want_close = true;
+							}
+						}
 					} else if (n == 0) {
 						s->want_close = true;
 						break;

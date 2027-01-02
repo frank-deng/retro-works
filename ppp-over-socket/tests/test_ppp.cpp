@@ -9,9 +9,11 @@
 #include "ppp_ipcp.h"
 #include "ppp_auth.h"
 #include "port_remap.h"
+#include "terminal_login.h"
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <string>
 #include <vector>
 #include "ppp_log.h"
 
@@ -143,13 +145,21 @@ static void send_client_lcp_confreq(bool include_unknown, uint16_t auth_opt)
     ClientSend(PPP_PROTO_LCP, p, o);
 }
 
-static void bring_lcp_up(PppLcp& lcp, bool& rejected_pfc)
+static void bring_lcp_up(PppLcp& lcp, bool& rejected_pfc, uint16_t* srv_auth_opt = nullptr)
 {
     g_lcp = &lcp;
     ppp_fsm_lowerup(&lcp.fsm);
     ppp_fsm_open(&lcp.fsm);
     SFrame f = Pop(PPP_PROTO_LCP, PPP_CONFREQ);      // server's ConfReq
     std::vector<uint8_t> sreq = f.payload;
+    uint16_t srv_auth = 0;
+    for (size_t i = 4; i + 2 <= sreq.size(); ) {
+        uint8_t t = sreq[i], l = sreq[i + 1];
+        if (l < 2 || i + l > sreq.size()) break;
+        if (t == LCP_CI_AUTHTYPE && l >= 4) srv_auth = ppp_get16(&sreq[i + 2]);
+        i += l;
+    }
+    if (srv_auth_opt) *srv_auth_opt = srv_auth;
     send_client_lcp_confreq(true, PPP_PROTO_CHAP);    // includes PFC to be rejected
     SFrame rej = Pop(PPP_PROTO_LCP, PPP_CONFREJ);     // server rejects PFC
     rejected_pfc = (rej.payload.size() == 6 && rej.payload[4] == LCP_CI_PCOMPRESSION);
@@ -266,6 +276,29 @@ static void test_chap(bool good_password)
         if (!g_auth_done || g_auth_ok) { printf("FAIL chap should fail\n"); exit(1); }
         printf("PASS chap-md5 bad password rejected\n");
     }
+}
+
+static void test_pap_preferred()
+{
+    PppLcp lcp; PppIpcp ipcp; PppAuth auth; PppAuthConfig acfg;
+    char dummy[sizeof(PppServer)];
+    PppServer* fake = (PppServer*)dummy; memset(dummy, 0, sizeof(dummy));
+    acfg.allow_pap = true; acfg.allow_chap = true; acfg.require_auth = true;
+    acfg.server_name = "test-isp";
+    (void)ipcp; (void)auth; (void)acfg;
+    lcp.Init(fake, true, true, true, true);   /* both allowed, PAP preferred */
+    g_lcp = &lcp;
+    g_lcp_up = g_ipcp_up = g_auth_done = g_auth_ok = false;
+    bool rejected_pfc = false;
+    uint16_t srv_auth = 0;
+    bring_lcp_up(lcp, rejected_pfc, &srv_auth);
+    if (srv_auth != PPP_PROTO_PAP) {
+        printf("FAIL expected server to propose PAP first, got %04x\n", srv_auth); exit(1);
+    }
+    if (lcp.peer_auth_proto != PPP_PROTO_PAP) {
+        printf("FAIL expected PAP negotiated, got %04x\n", lcp.peer_auth_proto); exit(1);
+    }
+    printf("PASS pap preferred when configured (preferred over chap)\n");
 }
 
 static void test_pap(bool good_password)
@@ -481,6 +514,146 @@ static void test_port_remap()
     printf("PASS port remap\n");
 }
 
+/* ------------------------------------------------------------------ */
+/* Terminal (text) login                                              */
+/* ------------------------------------------------------------------ */
+
+static std::string login_drain(TerminalLogin& tl)
+{
+    std::string s;
+    uint8_t b[256];
+    size_t n;
+    while ((n = tl.TakeBytes(b, sizeof(b))) > 0) s.append((const char*)b, n);
+    return s;
+}
+
+static void expect_str(const char* what, const std::string& got, const std::string& want)
+{
+    if (got != want) {
+        printf("FAIL terminal login (%s): got \"%s\" want \"%s\"\n", what, got.c_str(), want.c_str());
+        exit(1);
+    }
+}
+
+static void expect_result(const char* what, TerminalLogin::Result got, TerminalLogin::Result want)
+{
+    if (got != want) {
+        printf("FAIL terminal login (%s): result %d want %d\n", what, (int)got, (int)want);
+        exit(1);
+    }
+}
+
+static void test_terminal_login()
+{
+    TerminalLoginConfig cfg;
+    cfg.banner = "Banner";
+    cfg.ok_msg = "Succeed";
+    cfg.timeout_ms = 5000;
+    cfg.max_attempts = 3;
+    std::vector<PppUserEntry> users;
+    PppUserEntry u;
+    u.name = "alice";
+    u.password = "secret";
+    users.push_back(u);
+
+    /* greeting, username echo, silent password, ok marker, leftover PPP bytes */
+    {
+        TerminalLogin tl;
+        tl.Start(cfg, users);
+        expect_str("greeting", login_drain(tl), "\r\nBanner\r\n\r\nlogin: ");
+        size_t off = 0;
+        const char name[] = "alice\r";
+        expect_result("username", tl.FeedBytes((const uint8_t*)name, sizeof(name) - 1, &off),
+                      TerminalLogin::LOGIN_BUSY);
+        if (off != sizeof(name) - 1) { printf("FAIL terminal login: consumed %u\n", (unsigned)off); exit(1); }
+        expect_str("username echo", login_drain(tl), "alice\r\nPassword: ");
+        const char tail[] = "secret\r\n\x7e\xff\x03";
+        TerminalLogin::Result r = tl.FeedBytes((const uint8_t*)tail, sizeof(tail) - 1, &off);
+        expect_result("password", r, TerminalLogin::LOGIN_OK);
+        expect_str("ok message", login_drain(tl), "\r\nSucceed\r\n");
+        if (off != 8 || (uint8_t)tail[off] != 0x7e) {
+            printf("FAIL terminal login: leftover offset %u (want 8)\n", (unsigned)off);
+            exit(1);
+        }
+        if (tl.User() != "alice") { printf("FAIL terminal login: user '%s'\n", tl.User().c_str()); exit(1); }
+    }
+
+    /* backspace editing and LF terminator */
+    {
+        TerminalLogin tl;
+        tl.Start(cfg, users);
+        login_drain(tl);
+        const char name[] = "aliX\bce\n";
+        tl.FeedBytes((const uint8_t*)name, sizeof(name) - 1, nullptr);
+        expect_str("backspace", login_drain(tl), "aliX\b \bce\r\nPassword: ");
+        const char pw[] = "secret\n";
+        size_t off = 0;
+        expect_result("lf terminator", tl.FeedBytes((const uint8_t*)pw, sizeof(pw) - 1, &off),
+                      TerminalLogin::LOGIN_OK);
+        expect_str("lf ok", login_drain(tl), "\r\nSucceed\r\n");
+        if (off != sizeof(pw) - 1) { printf("FAIL terminal login: lf leftover %u\n", (unsigned)off); exit(1); }
+    }
+
+    /* unknown user is prompted for a password too (no user enumeration),
+     * wrong passwords until attempts run out */
+    {
+        TerminalLoginConfig c2 = cfg;
+        c2.max_attempts = 2;
+        TerminalLogin tl;
+        tl.Start(c2, users);
+        login_drain(tl);
+        const char n1[] = "bob\r";
+        tl.FeedBytes((const uint8_t*)n1, sizeof(n1) - 1, nullptr);
+        expect_str("unknown user", login_drain(tl), "bob\r\nPassword: ");
+        const char p1[] = "whatever\r";
+        expect_result("attempt 1", tl.FeedBytes((const uint8_t*)p1, sizeof(p1) - 1, nullptr),
+                      TerminalLogin::LOGIN_BUSY);
+        expect_str("retry prompt", login_drain(tl), "\r\nLogin incorrect\r\n\r\nlogin: ");
+        const char n2[] = "alice\r";
+        tl.FeedBytes((const uint8_t*)n2, sizeof(n2) - 1, nullptr);
+        expect_str("retry echo", login_drain(tl), "alice\r\nPassword: ");
+        const char p2[] = "wrong\r";
+        expect_result("attempt 2", tl.FeedBytes((const uint8_t*)p2, sizeof(p2) - 1, nullptr),
+                      TerminalLogin::LOGIN_REJECTED);
+        expect_str("final reject", login_drain(tl), "\r\nLogin incorrect\r\n");
+    }
+
+    /* timeout */
+    {
+        TerminalLogin tl;
+        tl.Start(cfg, users);
+        login_drain(tl);
+        tl.Tick(4999);
+        expect_result("before timeout", tl.GetResult(), TerminalLogin::LOGIN_BUSY);
+        tl.Tick(1);
+        expect_result("timeout", tl.GetResult(), TerminalLogin::LOGIN_REJECTED);
+        expect_str("timeout message", login_drain(tl), "\r\nLogin timed out\r\n");
+    }
+
+    /* PPP frame instead of a login line */
+    {
+        TerminalLogin tl;
+        tl.Start(cfg, users);
+        login_drain(tl);
+        const char frame[] = "\x7e\xff\x03\xc0\x21";
+        expect_result("ppp frame", tl.FeedBytes((const uint8_t*)frame, sizeof(frame) - 1, nullptr),
+                      TerminalLogin::LOGIN_REJECTED);
+    }
+
+    /* a leading '~' that is not a PPP flag must be taken literally */
+    {
+        TerminalLogin tl;
+        tl.Start(cfg, users);
+        login_drain(tl);
+        const char name[] = "~alice\r";
+        expect_result("tilde name", tl.FeedBytes((const uint8_t*)name, sizeof(name) - 1, nullptr),
+                      TerminalLogin::LOGIN_BUSY);
+        expect_str("tilde echo", login_drain(tl), "~alice\r\nPassword: ");
+    }
+
+    printf("PASS terminal login\n");
+}
+
 int main()
 {
     crecv.Init(client_frame, nullptr);
@@ -495,7 +668,12 @@ int main()
     cq.clear();
     g_lcp_up = g_ipcp_up = g_auth_done = g_auth_ok = false;
     test_pap(false);
+    cq.clear();
+    g_lcp_up = g_ipcp_up = g_auth_done = g_auth_ok = false;
+    test_pap_preferred();
+    cq.clear();
     test_port_remap();
+    test_terminal_login();
     printf("ALL TESTS PASSED\n");
     return 0;
 }

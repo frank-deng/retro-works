@@ -131,7 +131,7 @@ void PppServer::Start(const PppConfig& config)
 	auth_cfg.users = cfg.users;
 	auth_cfg.server_name = cfg.server_name;
 
-	lcp.Init(this, cfg.allow_pap, cfg.allow_chap, cfg.require_auth);
+	lcp.Init(this, cfg.allow_pap, cfg.allow_chap, cfg.require_auth, cfg.prefer_pap);
 	lcp.echo_interval_ms = cfg.echo_interval_sec * 1000u;
 	lcp.echo_failure_limit = cfg.echo_failure;
 	lcp.echo_timer_ms = lcp.echo_interval_ms;

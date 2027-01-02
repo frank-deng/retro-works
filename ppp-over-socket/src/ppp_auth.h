@@ -86,4 +86,8 @@ private:
 /* One-shot MD5 helper (RFC 1321), used for CHAP-MD5. */
 void ppp_md5_buffer(const uint8_t* data, size_t len, uint8_t out[16]);
 
+/* Credential check shared by PppAuth (PAP/CHAP) and the pre-PPP terminal login. */
+bool ppp_check_user(const std::vector<PppUserEntry>& users,
+                    const std::string& name, const std::string& password);
+
 #endif /* PPP_AUTH_H */

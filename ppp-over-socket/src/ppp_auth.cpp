@@ -163,6 +163,16 @@ void ppp_md5_buffer(const uint8_t* data, size_t len, uint8_t out[16])
 	md5_final(&ctx, out);
 }
 
+bool ppp_check_user(const std::vector<PppUserEntry>& users,
+                    const std::string& name, const std::string& password)
+{
+	for (size_t i = 0; i < users.size(); i++) {
+		if (users[i].name == name)
+			return ConstantTimeEqualStr(users[i].password, password);
+	}
+	return false;
+}
+
 /* ------------------------------------------------------------------ */
 /* PppAuth                                                            */
 /* ------------------------------------------------------------------ */
@@ -217,13 +227,8 @@ const PppUserEntry* PppAuth::FindUser(const std::string& name) const
 
 bool PppAuth::CheckUser(const std::string& user, const std::string& password) const
 {
-	const PppUserEntry* u = FindUser(user);
-	if (!u) {
-		/* burn a bit of time to avoid trivial user enumeration? not needed
-		 * for a local emulator, just fail. */
-		return false;
-	}
-	return ConstantTimeEqualStr(u->password, password);
+	if (!config) return false;
+	return ppp_check_user(config->users, user, password);
 }
 
 void PppAuth::ReportResult(bool ok)

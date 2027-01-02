@@ -21,6 +21,21 @@ static uint32_t lcp_random_magic(void)
 	return seed;
 }
 
+static void append_auth_nak(uint8_t* nak, int* len, uint16_t proto)
+{
+	int n = *len;
+	nak[n++] = LCP_CI_AUTHTYPE;
+	if (proto == PPP_PROTO_CHAP) {
+		nak[n++] = 5;
+		ppp_put16(nak + n, PPP_PROTO_CHAP); n += 2;
+		nak[n++] = CHAP_ALG_MD5;
+	} else {
+		nak[n++] = 4;
+		ppp_put16(nak + n, proto); n += 2;
+	}
+	*len = n;
+}
+
 /* --- FSM callback thunks --- */
 
 static void lcp_resetci_cb(PppFsm* f) { ((PppLcp*)f->ctx)->DoResetCi(); }
@@ -60,7 +75,7 @@ PppLcp::PppLcp()
 	: neg_mru(false), mru(PPP_DEF_MRU), neg_asyncmap(false), asyncmap(0),
 	  neg_auth(false), auth_proto(0), auth_alg(0), neg_magic(false), magic(0),
 	  his_mru(PPP_DEF_MRU), his_asyncmap(0),
-	  allow_pap(true), allow_chap(true), require_auth(true),
+	  allow_pap(true), allow_chap(true), require_auth(true), prefer_pap(false),
 	  auth_negotiation_failed(false), peer_auth_proto(0), peer_auth_alg(0),
 	  echo_interval_ms(0), echo_timer_ms(0), echo_failure_limit(4),
 	  echo_unanswered(0), echo_seq(0), echo_failed(false),
@@ -68,14 +83,44 @@ PppLcp::PppLcp()
 {
 }
 
-void PppLcp::Init(PppServer* srv, bool ap, bool ac, bool req)
+void PppLcp::Init(PppServer* srv, bool ap, bool ac, bool req, bool pp)
 {
 	server = srv;
 	allow_pap = ap;
 	allow_chap = ac;
 	require_auth = req;
+	prefer_pap = pp;
 	ppp_fsm_init(&fsm, this, PPP_PROTO_LCP, &lcp_callbacks, lcp_send_thunk, "LCP");
 	ResetOptions();
+}
+
+uint16_t PppLcp::PickAuthProto(void) const
+{
+	if (prefer_pap) {
+		if (allow_pap) return PPP_PROTO_PAP;
+		if (allow_chap) return PPP_PROTO_CHAP;
+	} else {
+		if (allow_chap) return PPP_PROTO_CHAP;
+		if (allow_pap) return PPP_PROTO_PAP;
+	}
+	return 0;
+}
+
+void PppLcp::SelectAuthProto(uint16_t proto)
+{
+	if (proto == PPP_PROTO_PAP) {
+		neg_auth = true;
+		auth_proto = PPP_PROTO_PAP;
+		auth_alg = 0;
+	} else if (proto == PPP_PROTO_CHAP) {
+		neg_auth = true;
+		auth_proto = PPP_PROTO_CHAP;
+		auth_alg = CHAP_ALG_MD5;
+	} else {
+		neg_auth = false;
+		auth_proto = 0;
+		auth_alg = 0;
+	}
 }
 
 void PppLcp::ResetOptions()
@@ -84,17 +129,7 @@ void PppLcp::ResetOptions()
 	mru = PPP_DEF_MRU;
 	neg_asyncmap = true;
 	asyncmap = PPP_ACCM_DEFAULT;
-	neg_auth = allow_chap || allow_pap;
-	if (allow_chap) {
-		auth_proto = PPP_PROTO_CHAP;
-		auth_alg = CHAP_ALG_MD5;
-	} else if (allow_pap) {
-		auth_proto = PPP_PROTO_PAP;
-		auth_alg = 0;
-	} else {
-		auth_proto = 0;
-		auth_alg = 0;
-	}
+	SelectAuthProto(PickAuthProto());
 	neg_magic = true;
 	magic = lcp_random_magic();
 	his_mru = PPP_DEF_MRU;
@@ -203,53 +238,30 @@ int PppLcp::DoNakCi(const uint8_t* inp, int len)
 		} else if (type == LCP_CI_MAGICNUMBER && olen == 6) {
 			magic = ppp_get32(p + 2);
 		} else if (type == LCP_CI_AUTHTYPE && olen >= 4) {
+			/* Peer NAKed our authentication option and proposes another
+			 * one; use it if we support it, otherwise fall back to our
+			 * preferred protocol among the ones we allow. */
 			uint16_t proto = ppp_get16(p + 2);
-			if (proto == PPP_PROTO_PAP) {
-				if (allow_pap) {
-					auth_proto = PPP_PROTO_PAP;
-					auth_alg = 0;
-					neg_auth = true;
-				} else {
-					auth_negotiation_failed = true;
-				}
-			} else if (proto == PPP_PROTO_CHAP && olen >= 5) {
-				uint8_t alg = p[4];
-				if (alg == CHAP_ALG_MD5) {
-					if (allow_chap) {
-						auth_proto = PPP_PROTO_CHAP;
-						auth_alg = CHAP_ALG_MD5;
-						neg_auth = true;
-					} else if (allow_pap) {
-						auth_proto = PPP_PROTO_PAP;
-						auth_alg = 0;
-						neg_auth = true;
-					} else {
-						auth_negotiation_failed = true;
-					}
-				} else {
-					/* Peer wants a CHAP algorithm we do not support;
-					 * fall back to PAP if we are allowed to. */
-					if (allow_pap) {
-						auth_proto = PPP_PROTO_PAP;
-						auth_alg = 0;
-						neg_auth = true;
-					} else {
-						auth_negotiation_failed = true;
-					}
-				}
+			bool peer_pap = (proto == PPP_PROTO_PAP);
+			bool peer_chap_md5 = (proto == PPP_PROTO_CHAP && olen >= 5 && p[4] == CHAP_ALG_MD5);
+			if (peer_pap && allow_pap) {
+				SelectAuthProto(PPP_PROTO_PAP);
+			} else if (peer_chap_md5 && allow_chap) {
+				SelectAuthProto(PPP_PROTO_CHAP);
+			} else if (!peer_pap && !peer_chap_md5) {
+				/* MS-CHAP, EAP or CHAP with an algorithm we do not
+				 * support: fall back to what we support. */
+				uint16_t alt = PickAuthProto();
+				if (alt) SelectAuthProto(alt);
+				else auth_negotiation_failed = true;
+			} else if (peer_chap_md5) {
+				/* Peer wants CHAP-MD5, we only do PAP */
+				if (allow_pap) SelectAuthProto(PPP_PROTO_PAP);
+				else auth_negotiation_failed = true;
 			} else {
-				/* MS-CHAP, EAP or unknown: fall back to PAP if possible */
-				if (allow_pap) {
-					auth_proto = PPP_PROTO_PAP;
-					auth_alg = 0;
-					neg_auth = true;
-				} else if (allow_chap) {
-					auth_proto = PPP_PROTO_CHAP;
-					auth_alg = CHAP_ALG_MD5;
-					neg_auth = true;
-				} else {
-					auth_negotiation_failed = true;
-				}
+				/* Peer wants PAP, we only do CHAP-MD5 */
+				if (allow_chap) SelectAuthProto(PPP_PROTO_CHAP);
+				else auth_negotiation_failed = true;
 			}
 		}
 		p += olen;
@@ -278,10 +290,14 @@ int PppLcp::DoRejCi(const uint8_t* inp, int len)
 			break;
 		case LCP_CI_AUTHTYPE:
 			if (neg_auth) {
-				if (auth_proto == PPP_PROTO_CHAP && allow_pap) {
-					LOG_MSG("peer rejected CHAP-MD5, falling back to PAP");
-					auth_proto = PPP_PROTO_PAP;
-					auth_alg = 0;
+				uint16_t alt = 0;
+				if (auth_proto == PPP_PROTO_CHAP && allow_pap) alt = PPP_PROTO_PAP;
+				else if (auth_proto == PPP_PROTO_PAP && allow_chap) alt = PPP_PROTO_CHAP;
+				if (alt) {
+					LOG_MSG("peer rejected %s, falling back to %s",
+					        auth_proto == PPP_PROTO_CHAP ? "CHAP-MD5" : "PAP",
+					        alt == PPP_PROTO_PAP ? "PAP" : "CHAP-MD5");
+					SelectAuthProto(alt);
 				} else {
 					LOG_MSG("peer rejected our authentication option");
 					neg_auth = false;
@@ -364,42 +380,27 @@ int PppLcp::DoReqCi(const uint8_t* inp, int len, uint8_t* out, int* outlen)
 					memcpy(rej + rejlen, p, olen); rejlen += olen;
 				} else if (!allow_pap) {
 					/* Suggest what we are willing to do */
-					if (allow_chap) {
-						nak[naklen++] = LCP_CI_AUTHTYPE; nak[naklen++] = 5;
-						ppp_put16(nak + naklen, PPP_PROTO_CHAP); naklen += 2;
-						nak[naklen++] = CHAP_ALG_MD5;
-					} else {
-						memcpy(rej + rejlen, p, olen); rejlen += olen;
-					}
+					uint16_t alt = PickAuthProto();
+					if (alt) append_auth_nak(nak, &naklen, alt);
+					else { memcpy(rej + rejlen, p, olen); rejlen += olen; }
 				}
 				/* else: accepted (we just record it implicitly) */
 			} else if (olen >= 5 && ppp_get16(p + 2) == PPP_PROTO_CHAP) {
 				uint8_t alg = p[4];
 				if (olen == 5 && alg == CHAP_ALG_MD5 && allow_chap) {
 					/* accepted */
-				} else if (!allow_chap && allow_pap) {
-					nak[naklen++] = LCP_CI_AUTHTYPE; nak[naklen++] = 4;
-					ppp_put16(nak + naklen, PPP_PROTO_PAP); naklen += 2;
-				} else if (allow_chap) {
-					/* We only do CHAP-MD5; suggest it */
-					nak[naklen++] = LCP_CI_AUTHTYPE; nak[naklen++] = 5;
-					ppp_put16(nak + naklen, PPP_PROTO_CHAP); naklen += 2;
-					nak[naklen++] = CHAP_ALG_MD5;
 				} else {
-					memcpy(rej + rejlen, p, olen); rejlen += olen;
+					/* We do not do CHAP, only CHAP-MD5, or the peer
+					 * wants another CHAP algorithm. */
+					uint16_t alt = PickAuthProto();
+					if (alt) append_auth_nak(nak, &naklen, alt);
+					else { memcpy(rej + rejlen, p, olen); rejlen += olen; }
 				}
 			} else {
 				/* Unknown/Microsoft CHAP/EAP - offer what we support */
-				if (allow_chap) {
-					nak[naklen++] = LCP_CI_AUTHTYPE; nak[naklen++] = 5;
-					ppp_put16(nak + naklen, PPP_PROTO_CHAP); naklen += 2;
-					nak[naklen++] = CHAP_ALG_MD5;
-				} else if (allow_pap) {
-					nak[naklen++] = LCP_CI_AUTHTYPE; nak[naklen++] = 4;
-					ppp_put16(nak + naklen, PPP_PROTO_PAP); naklen += 2;
-				} else {
-					memcpy(rej + rejlen, p, olen); rejlen += olen;
-				}
+				uint16_t alt = PickAuthProto();
+				if (alt) append_auth_nak(nak, &naklen, alt);
+				else { memcpy(rej + rejlen, p, olen); rejlen += olen; }
 			}
 			break;
 		default:
